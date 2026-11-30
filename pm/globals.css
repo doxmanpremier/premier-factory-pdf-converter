@@ -97,3 +97,5 @@ header{border-color:#454047}.breadcrumbs button,.breadcrumbs span:last-child but
 .project-installation li input { margin-inline-end: 0.5rem; }
 
 .install-dialog { width: min(720px, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; overflow: auto; }
+
+.install-coverage { display: block; color: inherit; font-size: 0.75rem; font-weight: 600; white-space: normal; }
