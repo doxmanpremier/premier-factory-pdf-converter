@@ -48,6 +48,33 @@ export function pricingTotals(items:any[],entries:any[],calculateSell=false){
 }
 export function matchesFactories(item:any,factories:string[]){return !factories.length||factories.includes(item.manufacturer||'');}
 
+export type ProjectInstallQuote = {
+ cost: number;
+ sell: number;
+ coveredIds: string[];
+};
+
+export function readProjectInstallQuote(content: string | null | undefined): ProjectInstallQuote | null {
+ if (!content) return null;
+ try { return JSON.parse(content); } catch { return null; }
+}
+
+export function projectInstallTotals(items: any[], entries: any[], quote: ProjectInstallQuote) {
+ const covered = new Set(quote.coveredIds);
+ const overlap = items.filter(item => covered.has(item.id) && item.install_cost_cents > 0);
+ const lines = items.map(item => {
+  const saved = itemPricing(item, entries);
+  const calculated = itemPricing(item, entries, true);
+  return { sell: saved.total ?? (calculated.total === null ? null : calculated.total + saved.charges), cost: saved.cost };
+ });
+ const install = quote.cost + items.reduce((total, item) => total + (item.install_cost_cents ?? 0), 0);
+ const cost = quote.cost + lines.reduce((total, line) => total + (line.cost ?? 0), 0);
+ const sell = quote.sell + lines.reduce((total, line) => total + (line.sell ?? 0), 0);
+ const profit = sell - cost;
+ return { install, cost, sell, profit, margin: sell > 0 ? profit / sell * 100 : null,
+  complete: lines.every(line => line.cost !== null && line.sell !== null), overlap };
+}
+
 export function markupNeedsRecalculation(before:any,after:any,explicit=false){
  const postOnlyInstall=after.install_mode==='percent'&&before.install_mode==='percent'&&after.install_percent===before.install_percent&&after.post_award_cost_cents!==before.post_award_cost_cents;
  const changed=['unit_cost_cents','freight_cost_cents','install_mode','install_percent',...(!postOnlyInstall?['install_cost_cents']:[])].some(field=>(before[field]??null)!==(after[field]??null));

@@ -85,3 +85,13 @@ header{border-color:#454047}.breadcrumbs button,.breadcrumbs span:last-child but
 .equipment-buttons .template-download{display:inline-flex;align-items:center;justify-content:center;padding:8px 11px;border:1px solid #d8cfd8;border-radius:6px;background:#fff;color:#43334b;font-size:12px;text-decoration:none;white-space:nowrap}.equipment-buttons .template-download:hover{background:#faf2f5;border-color:#b62332}.equipment-buttons .template-download:focus-visible{outline:2px solid #b62332;outline-offset:2px}
 
 .factory-totals .factory-total-detail { display: block; margin-top: 2px; }
+
+.project-installation { margin-block: 1rem; }
+.project-installation form { display: grid; gap: 0.75rem; }
+.project-installation form .net-total-row { align-items: end; }
+.project-installation form .net-total-row label { display: grid; gap: 0.25rem; }
+.project-installation form .net-total-row input { width: 10rem; }
+.project-installation fieldset { min-width: 0; }
+.project-installation ul { max-height: 16rem; overflow: auto; list-style: none; padding-inline-start: 0.5rem; }
+.project-installation li { padding-block: 0.25rem; }
+.project-installation li input { margin-inline-end: 0.5rem; }

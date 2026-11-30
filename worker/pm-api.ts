@@ -89,6 +89,30 @@ export async function pmPost(req:Request,env:PMEnv){
   const content=String(form.get('content')||'').replace(/\r\n?/g,'\n');if(content.length>20000)return out({error:'AQ File text can be up to 20,000 characters.'},400);
   await env.DB.prepare("INSERT INTO entries (id,owner,parent,kind,name,content,created) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content WHERE entries.owner=? AND entries.parent=? AND entries.kind='project_text'").bind('aq-file:'+id,owner,id,'project_text','AQ File',content,new Date().toISOString(),owner,id).run();return out({ok:true});
  }
+ if(action==='projectInstallQuote'){
+  if(!existing||existing.kind!=='folder'||existing.parent)return out({error:'Open a project to edit its installation quote.'},400);
+  const quoteId='project-install:'+id;
+  if(form.get('remove')==='yes'){
+   await env.DB.prepare("DELETE FROM entries WHERE id=? AND owner=? AND parent=? AND kind='project_install'").bind(quoteId,owner,id).run();
+   return out({ok:true});
+  }
+  let cost:number|null,sell:number|null,coveredIds:unknown;
+  try{
+   cost=moneyCents(String(form.get('cost')??''));
+   sell=moneyCents(String(form.get('sell')??''));
+   coveredIds=JSON.parse(String(form.get('coveredIds')||'[]'));
+  }catch(error){
+   return out({error:error instanceof SyntaxError?'Select the covered equipment.':(error as Error).message},400);
+  }
+  if(cost===null||sell===null)return out({error:'Enter installation cost and customer sell price.'},400);
+  if(!Array.isArray(coveredIds)||!coveredIds.length||coveredIds.some(value=>typeof value!=='string')||new Set(coveredIds).size!==coveredIds.length)return out({error:'Select the equipment covered by the installation quote.'},400);
+  const {results}=await env.DB.prepare("WITH RECURSIVE project_tree(id) AS (SELECT id FROM entries WHERE id=? AND owner=? UNION SELECT e.id FROM entries e JOIN project_tree t ON e.parent=t.id WHERE e.owner=?) SELECT id,install_cost_cents FROM entries WHERE id IN (SELECT id FROM project_tree) AND kind='item' AND owner=?").bind(id,owner,owner,owner).all<{id:string;install_cost_cents:number|null}>();
+  const itemCosts=new Map(results.map(item=>[item.id,item.install_cost_cents]));
+  if(coveredIds.some(itemId=>!itemCosts.has(itemId)))return out({error:'A selected item is outside this project. Refresh and review coverage.'},409);
+  if(coveredIds.some(itemId=>(itemCosts.get(itemId)??0)>0))return out({error:'Remove the itemized install cost from covered items before saving the quote.'},400);
+  await env.DB.prepare("INSERT INTO entries (id,owner,parent,kind,name,content,created) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content WHERE entries.owner=excluded.owner AND entries.parent=excluded.parent AND entries.kind=excluded.kind").bind(quoteId,owner,id,'project_install','Installation quote',JSON.stringify({cost,sell,coveredIds}),new Date().toISOString()).run();
+  return out({ok:true});
+ }
  if(action==='jobCategory'){
   const category=String(form.get('job_category')||'');if(!existing||existing.kind!=='folder'||existing.parent||!['quoting','awarded','completed'].includes(category))return out({error:'Choose a valid job section.'},400);
   await env.DB.batch([env.DB.prepare('UPDATE entries SET job_category=? WHERE id=? AND owner=?').bind(category,id,owner),...await categoryItemChanges(category)]);await cleanRemovedFiles();return out({ok:true});

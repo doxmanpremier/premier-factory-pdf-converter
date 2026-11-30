@@ -609,3 +609,20 @@ test('revision notes validate document ownership, section, parent, origin and le
  await post({id:'revnote-project-doc',kind:'link',parent:'revision-notes-job',name:'Overall drawings',content:'project-document:drawings',url:'https://example.com/overall'});
  assert.equal((await post({action:'documentRevisionNote',id:'revnote-project-doc',revision_note:'Project-wide update'})).status,200);
 });
+
+test('project installation quote validates coverage and can be updated or removed',async()=>{
+ const project='install-quote-test';
+ await post({id:project,kind:'folder',name:'Install quote fixture'});
+ await post({id:'install-covered',parent:project,kind:'item',name:'Covered equipment',itemnumber:'1'});
+ database.prepare('UPDATE entries SET install_cost_cents=? WHERE id=?').run(20000,'install-covered');
+ const form={action:'projectInstallQuote',id:project,cost:'8000',sell:'9600',coveredIds:'["install-covered"]'};
+ assert.equal((await post(form)).status,400);
+ database.prepare('UPDATE entries SET install_cost_cents=NULL WHERE id=?').run('install-covered');
+ assert.equal((await post({...form,coveredIds:'["unknown-item"]'})).status,409);
+ assert.equal((await post(form)).status,200);
+ assert.equal((await post({...form,sell:'10000'})).status,200);
+ const row=database.prepare("SELECT content FROM entries WHERE parent=? AND kind='project_install'").get(project);
+ assert.deepEqual(JSON.parse(row.content),{cost:800000,sell:1000000,coveredIds:['install-covered']});
+ assert.equal((await post({...form,remove:'yes'})).status,200);
+ assert.equal(database.prepare("SELECT content FROM entries WHERE parent=? AND kind='project_install'").get(project),undefined);
+});

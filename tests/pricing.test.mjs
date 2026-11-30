@@ -1,5 +1,19 @@
 import fs from 'node:fs';import vm from 'node:vm';import ts from 'typescript';import test from 'node:test';import assert from 'node:assert/strict';
 const api={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/pricing.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:api,Intl});
+test('a project install quote adds one cost and sell amount alongside itemized install',()=>{
+ const covered={id:'covered',quantity:1,unit_cost_cents:1000000,quoted_total_cents:1200000};
+ const separate={id:'separate',quantity:1,unit_cost_cents:300000,install_cost_cents:200000,quoted_total_cents:600000};
+ const quote={cost:800000,sell:960000,coveredIds:[covered.id]};
+ const totals=api.projectInstallTotals([covered,separate],[],quote);
+ assert.equal(totals.install,1000000);
+ assert.equal(totals.cost,2300000);
+ assert.equal(totals.sell,2760000);
+ assert.equal(totals.profit,460000);
+ assert.equal(totals.margin.toFixed(2),'16.67');
+ assert.equal(totals.complete,true);
+ assert.equal(totals.overlap.length,0);
+ assert.equal(api.projectInstallTotals([{...covered,install_cost_cents:100}],[],quote).overlap[0].id,covered.id);
+});
 test('post-award discount uses pre-award unit net with exact cents and bounds',()=>{
  assert.equal(api.discountedPostAward(100000,'5'),95000);assert.equal(api.discountedPostAward(100000,'0'),100000);assert.equal(api.discountedPostAward(100000,'100'),0);assert.equal(api.discountedPostAward(19999,'2.5'),19499);assert.equal(api.discountedPostAward(0,'5'),0);
  for(const value of ['', '-1','101','NaN','Infinity'])assert.throws(()=>api.discountedPostAward(100000,value));assert.throws(()=>api.discountedPostAward(null,'5'));
