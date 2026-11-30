@@ -8,12 +8,11 @@ type Props = {
  parent: string;
  items: Item[];
  quote: ProjectInstallQuote | null;
- busy: boolean;
  close: () => void;
- save: (values: Record<string, string>, file?: File, onError?: (message: string) => void) => Promise<boolean>;
+ save: (values: Record<string, string>) => Promise<void>;
 };
 
-export default function ProjectInstallation({parent, items, quote, busy, save, close}: Props) {
+export default function ProjectInstallation({parent, items, quote, save, close}: Props) {
  const dialog = useRef<HTMLDialogElement>(null);
  useEffect(() => {
   const element = dialog.current;
@@ -30,9 +29,26 @@ export default function ProjectInstallation({parent, items, quote, busy, save, c
  const [markup, setMarkup] = useState('');
  const [ids, setIds] = useState(() => eligible.filter(item => covered.has(item.id)).map(item => item.id));
  const [error, setError] = useState('');
- async function submit() {
+ const saving = useRef(false);
+ const [busy, setBusy] = useState(false);
+ async function submit(remove = false) {
+  if (saving.current) return;
+  saving.current = true;
+  setBusy(true);
   setError('');
-  if (await save({action:'projectInstallQuote', id:parent, cost, sell, coveredIds:JSON.stringify(ids)}, undefined, setError)) close();
+  try {
+   await save(remove
+    ? {action:'projectInstallQuote', id:parent, remove:'yes'}
+    : {action:'projectInstallQuote', id:parent, cost, sell, coveredIds:JSON.stringify(ids)});
+   close();
+  } catch (err) {
+   setError(err instanceof Error && err.name !== 'TimeoutError'
+    ? err.message
+    : 'The save could not be confirmed. Refresh the page and check the quote before retrying.');
+  } finally {
+   saving.current = false;
+   setBusy(false);
+  }
  }
  function applyMarkup() {
   try {
@@ -54,7 +70,7 @@ export default function ProjectInstallation({parent, items, quote, busy, save, c
    <span>Quote margin <b>{quote.sell > 0 ? ((quote.sell - quote.cost) / quote.sell * 100).toFixed(2) + '%' : '—'}</b></span>
   </div>}
   <p>{coveredCount} covered by quote · {itemized} itemized · {uncovered} without install pricing</p>
-  <form onSubmit={event => {event.preventDefault(); void submit();}}>
+  <form aria-busy={busy} onSubmit={event => {event.preventDefault(); void submit();}}>
    <p>Enter the lump sum once and select the items it covers. Keep separate install costs on the other items. Enter a sell price of 0 if the customer price already includes this quote in the equipment lines.</p>
    <div className="net-total-row">
     <label>Install cost <input required inputMode="decimal" value={cost} onChange={event => setCost(event.target.value)}/></label>
@@ -76,10 +92,10 @@ export default function ProjectInstallation({parent, items, quote, busy, save, c
     })}</ul>
    </fieldset>
    <div className="equipment-buttons">
-    <button className="primary" disabled={busy || !ids.length}>Save install quote</button>
+    <button className="primary" disabled={busy || !ids.length}>{busy ? 'Saving…' : 'Save install quote'}</button>
     <button type="button" disabled={busy} onClick={() => close()}>Cancel</button>
     {quote && <button type="button" disabled={busy} onClick={async () => {
-     if (window.confirm('Remove the project installation quote?') && await save({action:'projectInstallQuote', id:parent, remove:'yes'}, undefined, setError)) close();
+     if (window.confirm('Remove the project installation quote?')) await submit(true);
     }}>Remove install quote</button>}
    </div>
    {error && <p role="alert">{error}</p>}

@@ -94,7 +94,7 @@ export async function pmPost(req:Request,env:PMEnv){
   const quoteId='project-install:'+id;
   if(form.get('remove')==='yes'){
    await env.DB.prepare("DELETE FROM entries WHERE id=? AND owner=? AND parent=? AND kind='project_install'").bind(quoteId,owner,id).run();
-   return out({ok:true});
+   return out({ok:true,quoteId});
   }
   let cost:number|null,sell:number|null,coveredIds:unknown;
   try{
@@ -110,8 +110,9 @@ export async function pmPost(req:Request,env:PMEnv){
   const itemCosts=new Map(results.map(item=>[item.id,item.install_cost_cents]));
   if(coveredIds.some(itemId=>!itemCosts.has(itemId)))return out({error:'A selected item is outside this project. Refresh and review coverage.'},409);
   if(coveredIds.some(itemId=>(itemCosts.get(itemId)??0)>0))return out({error:'Remove the itemized install cost from covered items before saving the quote.'},400);
-  await env.DB.prepare("INSERT INTO entries (id,owner,parent,kind,name,content,created) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content WHERE entries.owner=excluded.owner AND entries.parent=excluded.parent AND entries.kind=excluded.kind").bind(quoteId,owner,id,'project_install','Installation quote',JSON.stringify({cost,sell,coveredIds}),new Date().toISOString()).run();
-  return out({ok:true});
+  const quoteEntry=await env.DB.prepare("INSERT INTO entries (id,owner,parent,kind,name,content,created) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content WHERE entries.owner=excluded.owner AND entries.parent=excluded.parent AND entries.kind=excluded.kind RETURNING *").bind(quoteId,owner,id,'project_install','Installation quote',JSON.stringify({cost,sell,coveredIds}),new Date().toISOString()).first();
+  if(!quoteEntry)return out({error:'Could not save installation quote.'},409);
+  return out({ok:true,quoteId,quoteEntry});
  }
  if(action==='jobCategory'){
   const category=String(form.get('job_category')||'');if(!existing||existing.kind!=='folder'||existing.parent||!['quoting','awarded','completed'].includes(category))return out({error:'Choose a valid job section.'},400);
