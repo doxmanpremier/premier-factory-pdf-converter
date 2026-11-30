@@ -16,7 +16,7 @@ export default function ProjectInstallation({parent, items, quote, save, close}:
  const eligible = items.filter(item => !(Number(item.install_cost_cents) > 0));
  const covered = new Set(quote?.coveredIds);
  const coveredCount = items.filter(item => covered.has(item.id)).length;
- const itemized = items.filter(item => !covered.has(item.id) && item.install_cost_cents != null).length;
+ const itemized = items.filter(item => !covered.has(item.id) && Number(item.install_cost_cents) > 0).length;
  const uncovered = items.length - coveredCount - itemized;
  const [cost, setCost] = useState(quote ? (quote.cost / 100).toFixed(2) : '');
  const [sell, setSell] = useState(quote ? (quote.sell / 100).toFixed(2) : '');
