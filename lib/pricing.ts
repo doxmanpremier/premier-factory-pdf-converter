@@ -59,17 +59,30 @@ export function readProjectInstallQuote(content: string | null | undefined): Pro
  try { return JSON.parse(content); } catch { return null; }
 }
 
-export function projectInstallTotals(items: any[], entries: any[], quote: ProjectInstallQuote) {
- const covered = new Set(quote.coveredIds);
+export type SavedInstallQuote = ProjectInstallQuote & {id:string; name:string};
+
+export function projectInstallQuotes(entries:any[], parent:string): SavedInstallQuote[] {
+ return entries.flatMap(entry=>{
+  if(entry.parent!==parent||entry.kind!=='project_install')return [];
+  const quote=readProjectInstallQuote(entry.content);
+  return quote?[{...quote,id:entry.id,name:entry.name||'Installation quote'}]:[];
+ });
+}
+
+export function projectInstallTotals(items: any[], entries: any[], quote: ProjectInstallQuote | ProjectInstallQuote[]) {
+ const quotes=Array.isArray(quote)?quote:[quote];
+ const covered = new Set(quotes.flatMap(entry=>entry.coveredIds));
+ const quotedCost=quotes.reduce((sum,entry)=>sum+entry.cost,0);
+ const quotedSell=quotes.reduce((sum,entry)=>sum+entry.sell,0);
  const overlap = items.filter(item => covered.has(item.id) && item.install_cost_cents > 0);
  const lines = items.map(item => {
   const saved = itemPricing(item, entries);
   const calculated = itemPricing(item, entries, true);
   return { sell: saved.total ?? (calculated.total === null ? null : calculated.total + saved.charges), cost: saved.cost };
  });
- const install = quote.cost + items.reduce((total, item) => total + (item.install_cost_cents ?? 0), 0);
- const cost = quote.cost + lines.reduce((total, line) => total + (line.cost ?? 0), 0);
- const sell = quote.sell + lines.reduce((total, line) => total + (line.sell ?? 0), 0);
+ const install = quotedCost + items.reduce((total, item) => total + (item.install_cost_cents ?? 0), 0);
+ const cost = quotedCost + lines.reduce((total, line) => total + (line.cost ?? 0), 0);
+ const sell = quotedSell + lines.reduce((total, line) => total + (line.sell ?? 0), 0);
  const profit = sell - cost;
  return { install, cost, sell, profit, margin: sell > 0 ? profit / sell * 100 : null,
   complete: lines.every(line => line.cost !== null && line.sell !== null), overlap };

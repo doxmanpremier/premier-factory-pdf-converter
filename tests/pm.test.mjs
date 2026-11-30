@@ -623,6 +623,14 @@ test('project installation quote validates coverage and can be updated or remove
  assert.equal((await post({...form,sell:'10000'})).status,200);
  const row=database.prepare("SELECT content FROM entries WHERE parent=? AND kind='project_install'").get(project);
  assert.deepEqual(JSON.parse(row.content),{cost:800000,sell:1000000,coveredIds:['install-covered']});
+ const second={...form,quoteKey:'project-install:'+project+':'+crypto.randomUUID(),name:'Phase two'};
+ assert.equal((await post(second)).status,409);
+ await post({id:'install-covered-second',parent:project,kind:'item',name:'Other equipment',itemnumber:'2'});
+ const response=await post({...second,coveredIds:'["install-covered-second"]'});
+ assert.equal(response.status,200);
+ assert.equal(database.prepare('SELECT name FROM entries WHERE id=?').get(second.quoteKey).name,'Phase two');
  assert.equal((await post({...form,remove:'yes'})).status,200);
+ assert.equal(database.prepare("SELECT COUNT(*) AS count FROM entries WHERE parent=? AND kind='project_install'").get(project).count,1);
+ assert.equal((await post({...second,remove:'yes'})).status,200);
  assert.equal(database.prepare("SELECT content FROM entries WHERE parent=? AND kind='project_install'").get(project),undefined);
 });

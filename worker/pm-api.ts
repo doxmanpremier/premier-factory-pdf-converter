@@ -91,7 +91,12 @@ export async function pmPost(req:Request,env:PMEnv){
  }
  if(action==='projectInstallQuote'){
   if(!existing||existing.kind!=='folder'||existing.parent)return out({error:'Open a project to edit its installation quote.'},400);
-  const quoteId='project-install:'+id;
+  const prefix='project-install:'+id;
+  const quoteKey=String(form.get('quoteKey')||'');
+  if(quoteKey&&quoteKey!==prefix&&(!quoteKey.startsWith(prefix+':')||!/^[0-9a-f-]{36}$/.test(quoteKey.slice(prefix.length+1))))return out({error:'Invalid installation quote.'},400);
+  const quoteId=quoteKey||prefix;
+  const name=String(form.get('name')||'Installation quote').trim();
+  if(!name||name.length>120)return out({error:'Enter a quote name of up to 120 characters.'},400);
   if(form.get('remove')==='yes'){
    await env.DB.prepare("DELETE FROM entries WHERE id=? AND owner=? AND parent=? AND kind='project_install'").bind(quoteId,owner,id).run();
    return out({ok:true,quoteId});
@@ -110,8 +115,17 @@ export async function pmPost(req:Request,env:PMEnv){
   const itemCosts=new Map(results.map(item=>[item.id,item.install_cost_cents]));
   if(coveredIds.some(itemId=>!itemCosts.has(itemId)))return out({error:'A selected item is outside this project. Refresh and review coverage.'},409);
   if(coveredIds.some(itemId=>(itemCosts.get(itemId)??0)>0))return out({error:'Remove the itemized install cost from covered items before saving the quote.'},400);
-  const quoteEntry=await env.DB.prepare("INSERT INTO entries (id,owner,parent,kind,name,content,created) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content WHERE entries.owner=excluded.owner AND entries.parent=excluded.parent AND entries.kind=excluded.kind RETURNING *").bind(quoteId,owner,id,'project_install','Installation quote',JSON.stringify({cost,sell,coveredIds}),new Date().toISOString()).first();
-  if(!quoteEntry)return out({error:'Could not save installation quote.'},409);
+  const selection=JSON.stringify(coveredIds);
+  const quoteEntry=await env.DB.prepare(`INSERT INTO entries (id,owner,parent,kind,name,content,created)
+   SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (
+    SELECT 1 FROM entries e, json_each(e.content,'$.coveredIds') covered
+    WHERE e.parent=? AND e.owner=? AND e.kind='project_install' AND e.id<>?
+    AND covered.value IN (SELECT value FROM json_each(?))
+   )
+   ON CONFLICT(id) DO UPDATE SET name=excluded.name,content=excluded.content
+   WHERE entries.owner=excluded.owner AND entries.parent=excluded.parent AND entries.kind=excluded.kind
+   RETURNING *`).bind(quoteId,owner,id,'project_install',name,JSON.stringify({cost,sell,coveredIds}),new Date().toISOString(),id,owner,quoteId,selection).first();
+  if(!quoteEntry)return out({error:'One or more selected items are already on another installation quote. Refresh and review the coverage.'},409);
   return out({ok:true,quoteId,quoteEntry});
  }
  if(action==='jobCategory'){

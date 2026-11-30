@@ -1,13 +1,13 @@
 'use client';
 import {descendants,projectInsights} from '../lib/project-insights';
 import {projectScope} from '../lib/stages';
-import {dollars,projectInstallTotals,readProjectInstallQuote} from '../lib/pricing';
+import {dollars,projectInstallTotals,projectInstallQuotes} from '../lib/pricing';
 export default function ProjectOverview({entries,parent,onQueue,compact=false}:any){
  const s=projectInsights(entries,parent,new Date().toLocaleDateString('en-CA'),!compact),phase=projectScope(entries,parent),quoting=phase==='quoting',completed=phase==='completed';
  const mismatch=completed&&(s.installed<s.items||s.openTasks>0||s.missingPricing>0||s.nextDelivery);
  if(compact)return <div className="project-progress"><span>{quoting?`${s.items-s.missingPricing}/${s.items} pricing ready`:completed?'Closeout':`${s.installed}/${s.items} installed`}</span><span>{s.openTasks} open tasks{s.overdueTasks?` · ${s.overdueTasks} overdue`:''}</span><span>{s.missingPricing} missing pricing</span>{!quoting&&s.nextDelivery&&<span>Next delivery {s.nextDelivery}</span>}{mismatch&&<strong>Review closeout: unfinished records remain</strong>}<span>Last recorded activity {s.lastActivity?new Date(s.lastActivity).toLocaleDateString():'—'}</span></div>;
- const quote = readProjectInstallQuote(entries.find((entry:any)=>entry.parent===parent&&entry.kind==='project_install')?.content);
- const combined = quote && projectInstallTotals(descendants(entries,parent).filter(entry=>entry.kind==='item'),entries,quote);
+ const quotes = projectInstallQuotes(entries,parent);
+ const combined = quotes.length ? projectInstallTotals(descendants(entries,parent).filter(entry=>entry.kind==='item'),entries,quotes) : null;
  const overlap = !!combined?.overlap.length;
  const sellText = combined ? overlap ? 'Review installation' : dollars(combined.sell) : s.totals.priced ? dollars(s.totals.sell) : 'Not entered';
  const profitText = combined ? overlap ? 'Review installation' : dollars(combined.profit) : s.totals.profit===null ? 'Not available' : dollars(s.totals.profit);
