@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect,useRef,useState} from 'react';
+import {useRef,useState} from 'react';
 import {dollars, markedUpCents, moneyCents, ProjectInstallQuote} from '../lib/pricing';
 
 type Item = {id: string; itemnumber: string | null; name: string; manufacturer?: string | null; install_cost_cents?: number | null};
@@ -13,12 +13,6 @@ type Props = {
 };
 
 export default function ProjectInstallation({parent, items, quote, save, close}: Props) {
- const dialog = useRef<HTMLDialogElement>(null);
- useEffect(() => {
-  const element = dialog.current;
-  if (element && !element.open) element.showModal();
-  return () => element?.close();
- }, []);
  const eligible = items.filter(item => !(Number(item.install_cost_cents) > 0));
  const covered = new Set(quote?.coveredIds);
  const coveredCount = items.filter(item => covered.has(item.id)).length;
@@ -73,8 +67,10 @@ export default function ProjectInstallation({parent, items, quote, save, close}:
    setError(err instanceof Error ? err.message : 'Check the installation markup.');
   }
  }
- return <dialog ref={dialog} className="modal project-installation install-dialog" aria-labelledby="installation-heading"
-  onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
+ return <div className="modal-backdrop" onClick={() => { if (!busy) close(); }}>
+  <section className="modal project-installation install-dialog" role="dialog" aria-modal="true" aria-labelledby="installation-heading"
+   onClick={event => event.stopPropagation()}
+   onKeyDown={event => { if (event.key === 'Escape' && !busy) { event.stopPropagation(); close(); } }}>
   <div className="section-title"><h2 id="installation-heading">Installation quote</h2></div>
   {quote && <div className="net-total-row">
    <span>Quote cost <b>{dollars(quote.cost)}</b></span>
@@ -86,7 +82,7 @@ export default function ProjectInstallation({parent, items, quote, save, close}:
   <form noValidate aria-busy={busy} onSubmit={event => {event.preventDefault(); void submit();}}>
    <p>Enter the lump sum once and select the items it covers. Keep separate install costs on the other items. Enter a sell price of 0 if the customer price already includes this quote in the equipment lines.</p>
    <div className="net-total-row">
-    <label>Install cost <input required inputMode="decimal" value={cost} onChange={event => setCost(event.target.value)}/></label>
+    <label>Install cost <input autoFocus required inputMode="decimal" value={cost} onChange={event => setCost(event.target.value)}/></label>
     <label>Customer sell price <input required inputMode="decimal" value={sell} onChange={event => setSell(event.target.value)}/></label>
     <label>Markup % <input type="number" min="0" step="any" value={markup} onChange={event => setMarkup(event.target.value)}/></label>
     <button type="button" onClick={applyMarkup}>Calculate sell price</button>
@@ -114,5 +110,5 @@ export default function ProjectInstallation({parent, items, quote, save, close}:
    {error && <p className="closeout-warning" role="alert">{error}</p>}
    {saved && <p role="status">Installation quote saved.</p>}
   </form>
- </dialog>;
+  </section></div>;
 }
