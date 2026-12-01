@@ -40,7 +40,10 @@ function InstallQuoteEditor({parent, items, quotes, quote, quoteId, save, close,
  quote?:SavedInstallQuote; quoteId:string; onSaved:(message:string)=>void;
 }) {
  const [itemSort,setItemSort]=useState('item');
- const sortedItems=[...items].sort((a,b)=>{
+ const [selectedFactories,setSelectedFactories]=useState<string[]>([]);
+ const factories=[...new Set(items.map(item=>item.manufacturer||''))].sort((a,b)=>a.localeCompare(b));
+ const matchesFactory=(item:Item)=>!selectedFactories.length||selectedFactories.includes(item.manufacturer||'');
+ const sortedItems=items.filter(matchesFactory).sort((a,b)=>{
   const byNumber=(a.itemnumber||'').localeCompare(b.itemnumber||'',undefined,{numeric:true,sensitivity:'base'});
   if(itemSort==='manufacturer')return (a.manufacturer||'').localeCompare(b.manufacturer||'',undefined,{sensitivity:'base'})||byNumber;
   return byNumber;
@@ -118,10 +121,18 @@ function InstallQuoteEditor({parent, items, quotes, quote, quoteId, save, close,
    </div>
    <fieldset disabled={busy}><legend>Covered equipment · {ids.length} selected</legend>
     <div className="equipment-buttons">
-     <button type="button" onClick={() => { setIds(eligible.map(item => item.id)); setError(""); }}>Select all eligible</button>
+     <button type="button" onClick={() => { setIds(current => [...new Set([...current,...eligible.filter(matchesFactory).map(item=>item.id)])]); setError(""); }}>{selectedFactories.length?"Select eligible in filtered list":"Select all eligible"}</button>
      <button type="button" onClick={() => { setIds([]); setError(""); }}>Clear selection</button>
     </div>
-    <label>Sort covered equipment by <select value={itemSort} onChange={event=>setItemSort(event.target.value)}><option value="item">Item number</option><option value="manufacturer">Manufacturer</option></select></label>
+    <div className="equipment-buttons">
+     <details className="factory-filter"><summary>Factories: {selectedFactories.length?selectedFactories.length+' selected':'All'}</summary>
+      <div className="factory-filter-options">
+       <button type="button" onClick={()=>setSelectedFactories([])}>All factories</button>
+       {factories.map(factory=><label key={factory}><input type="checkbox" checked={selectedFactories.includes(factory)}
+        onChange={event=>setSelectedFactories(current=>event.target.checked?[...current,factory]:current.filter(value=>value!==factory))}/>{factory||'Manufacturer not entered'}</label>)}
+      </div>
+     </details>
+     <label>Sort covered equipment by <select value={itemSort} onChange={event=>setItemSort(event.target.value)}><option value="item">Item number</option><option value="manufacturer">Manufacturer</option></select></label></div>
     <ul>{sortedItems.map(item => {
      const itemizedCost = Number(item.install_cost_cents) > 0;
      const otherQuote=otherQuotes.get(item.id);
