@@ -39,6 +39,12 @@ export default function ProjectInstallation(props: Props) {
 function InstallQuoteEditor({parent, items, quotes, quote, quoteId, save, close, onSaved}: Props & {
  quote?:SavedInstallQuote; quoteId:string; onSaved:(message:string)=>void;
 }) {
+ const [itemSort,setItemSort]=useState('item');
+ const sortedItems=[...items].sort((a,b)=>{
+  const byNumber=(a.itemnumber||'').localeCompare(b.itemnumber||'',undefined,{numeric:true,sensitivity:'base'});
+  if(itemSort==='manufacturer')return (a.manufacturer||'').localeCompare(b.manufacturer||'',undefined,{sensitivity:'base'})||byNumber;
+  return byNumber;
+ });
  const otherQuotes=new Map(quotes.filter(entry=>entry.id!==quoteId).flatMap(entry=>entry.coveredIds.map(id=>[id,entry.name] as const)));
  const eligible = items.filter(item => !(Number(item.install_cost_cents) > 0) && !otherQuotes.has(item.id));
  const covered = new Set(quote?.coveredIds);
@@ -115,7 +121,8 @@ function InstallQuoteEditor({parent, items, quotes, quote, quoteId, save, close,
      <button type="button" onClick={() => { setIds(eligible.map(item => item.id)); setError(""); }}>Select all eligible</button>
      <button type="button" onClick={() => { setIds([]); setError(""); }}>Clear selection</button>
     </div>
-    <ul>{items.map(item => {
+    <label>Sort covered equipment by <select value={itemSort} onChange={event=>setItemSort(event.target.value)}><option value="item">Item number</option><option value="manufacturer">Manufacturer</option></select></label>
+    <ul>{sortedItems.map(item => {
      const itemizedCost = Number(item.install_cost_cents) > 0;
      const otherQuote=otherQuotes.get(item.id);
      return <li key={item.id}><label>
