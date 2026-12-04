@@ -51,9 +51,7 @@ export async function pmPost(req:Request,env:PMEnv){
    }
    const notCarried=(name:string)=>String(name||'').replace(/^\s*\d+\s*[).:\-]*\s*/,'').trim().toLowerCase().replace(/[\s_-]+/g,' ')==='not carried';
    if(category==='awarded'&&(existing.job_category||'quoting')==='quoting'&&(notCarried(item.stage)||notCarried(original?.content||''))){
-    const tree="WITH RECURSIVE removed(id) AS (SELECT id FROM entries WHERE id=? AND owner=? UNION SELECT e.id FROM entries e JOIN removed r ON e.parent=r.id WHERE e.owner=?)";
-    const files=await env.DB.prepare(tree+" SELECT key FROM entries WHERE id IN (SELECT id FROM removed) AND owner=? AND key IS NOT NULL").bind(item.id,owner,owner,owner).all<any>();for(const file of files.results)removedFileKeys.add(file.key);
-    statements.push(env.DB.prepare(tree+" DELETE FROM entries WHERE id IN (SELECT id FROM removed) AND owner=?").bind(item.id,owner,owner,owner));continue;
+    statements.push(env.DB.prepare("UPDATE entries SET kind='archived_item' WHERE id=? AND owner=? AND kind='item'").bind(item.id,owner));continue;
    }
    const mapped=awarded||next.find(s=>s.name===item.stage)||next.find(s=>(s.content||s.name)===(original?.content||original?.name||item.stage))||next[0];statements.push(env.DB.prepare('UPDATE entries SET stage=? WHERE id=? AND owner=?').bind(mapped.name,item.id,owner));}return statements;
  }

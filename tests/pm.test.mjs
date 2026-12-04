@@ -335,20 +335,22 @@ test('drawing review states persist independently per file and never change equi
  assert.equal(await (await API.pmFile(new Request('https://combined.test/api/pm/file?id='+id),env)).text(),'review bytes');
 });
 
-test('awarding removes only Not carried items and descendants, retaining other projects and shared files',async()=>{
+test('awarding retains Not carried items and their documents in quote history',async()=>{
  for(const action of ['jobCategory','edit']){
   const root='not-carried-'+action,drop=root+'-drop',keep=root+'-keep',other=root+'-other';
   await post({id:root,kind:'folder',name:root,job_category:'quoting'});await post({id:root+'-nested',kind:'folder',name:'Nested',parent:root});await post({id:other,kind:'folder',name:other,job_category:'quoting'});
   for(const [id,parentId,stage] of [[drop,root+'-nested','4). Not Carried'],[keep,root+'-nested','Quoted'],[other+'-item',other,'Not carried']])assert.equal((await post({id,kind:'item',parent:parentId,name:'Equipment',itemnumber:'1',stage,quote_number:'Q-keep'})).status,200);
-  await post({id:drop+'-note',parent:drop,kind:'note',name:'History',content:'Removed item note',date:'2026-10-15'});
+  await post({id:drop+'-note',parent:drop,kind:'note',name:'History',content:'Retained item note',date:'2026-10-15'});
   await post({id:drop+'-folder',parent:drop,kind:'folder',name:'Drawings'});
   await post({id:drop+'-file',parent:drop+'-folder',kind:'file',file:new File(['unique bytes'],'unique.pdf')});
   const uniqueKey=database.prepare('SELECT key FROM entries WHERE id=?').get(drop+'-file').key;
   await post({action:'bulkDocument',ids:JSON.stringify([drop,keep]),document_section:'drawings',file:new File(['shared bytes'],'shared.pdf')});
   const sharedKey=database.prepare("SELECT key FROM entries WHERE parent=? AND kind='file'").get(drop).key;
   assert.equal((await post({action,id:root,name:root,job_category:'awarded'})).status,200);
-  for(const id of [drop,drop+'-note',drop+'-folder',drop+'-file'])assert.equal(database.prepare('SELECT id FROM entries WHERE id=?').get(id),undefined);
-  assert.equal(database.prepare('SELECT id FROM entries WHERE parent=?').get(drop),undefined);assert.equal(blobs.has(uniqueKey),false);assert.equal(blobs.has(sharedKey),true);
+  assert.deepEqual({...database.prepare('SELECT kind,stage,quote_number FROM entries WHERE id=?').get(drop)}, {kind:'archived_item',stage:'4). Not Carried',quote_number:'Q-keep'});
+  for(const id of [drop+'-note',drop+'-folder',drop+'-file'])assert.ok(database.prepare('SELECT id FROM entries WHERE id=?').get(id));
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM entries WHERE parent=? AND kind='file'").get(drop).count,1);
+  assert.equal(blobs.has(uniqueKey),true);assert.equal(blobs.has(sharedKey),true);
   assert.equal(database.prepare('SELECT quote_number FROM entries WHERE id=?').get(keep).quote_number,'Q-keep');assert.notEqual(database.prepare('SELECT stage FROM entries WHERE id=?').get(keep).stage,'Quoted');
   assert.equal(database.prepare('SELECT stage FROM entries WHERE id=?').get(other+'-item').stage,'Not carried');
   await post({action:'status',id:keep,stage:'Not carried'});await post({action,id:root,name:root,job_category:'awarded'});assert.ok(database.prepare('SELECT id FROM entries WHERE id=?').get(keep));
