@@ -6,6 +6,14 @@ test('a project install quote adds one cost and sell amount alongside itemized i
  const quote={cost:800000,sell:960000,coveredIds:[covered.id]};
  const totals=api.projectInstallTotals([covered,separate],[],quote);
  assert.equal(totals.install,1000000);
+ assert.equal(totals.quotedSell,960000);
+ assert.equal(totals.installMarkup,20);
+ const embedded={cost:100000,sell:0,coveredIds:['embedded']};
+ const mixed=api.projectInstallTotals([covered,separate],[],[quote,embedded]);
+ assert.equal(mixed.install,1100000);
+ assert.equal(mixed.sell,totals.sell);
+ assert.equal(mixed.installMarkup,20);
+ assert.equal(api.projectInstallTotals([],[],embedded).installMarkup,null);
  assert.equal(totals.cost,2300000);
  assert.equal(totals.sell,2760000);
  assert.equal(totals.profit,460000);

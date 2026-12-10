@@ -5,7 +5,8 @@ const downloadAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/
 const pricingAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/pricing.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:pricingAPI,Intl});
 const scheduleAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/schedule.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:scheduleAPI});
 const stageAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/stages.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:stageAPI});const API={};const blobs=new Map();const env={DB,BUCKET:{put:async(key,stream)=>blobs.set(key,await new Response(stream).arrayBuffer()),get:async key=>blobs.has(key)?{body:blobs.get(key)}:null,delete:async key=>blobs.delete(key)}};const transfer=[{id:'test-project',parent:null,kind:'folder',name:'Test Project',content:'',created:'2026-10-13T12:00:00.000Z'},...Array.from({length:9},(_,index)=>({id:'test-item-'+index,parent:'test-project',kind:'item',name:'Test equipment '+(index+1),content:'',itemnumber:String(index+1),manufacturer:'Example manufacturer',model:'TEST-'+(index+1),quantity:1,stage:'Pending quote',created:'2026-10-13T12:00:00.000Z'})),{id:'test-status',parent:null,kind:'status',name:'Pending quote',content:'',color:'#bc6454',created:'2026-10-13T12:00:00.000Z'}];
-vm.runInNewContext(ts.transpileModule(fs.readFileSync('worker/pm-api.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,{exports:API,require:n=>n==='../lib/file-download'?downloadAPI:n==='../lib/stages'?stageAPI:n==='../lib/pricing'?pricingAPI:n==='../lib/schedule'?scheduleAPI:transfer,Response,Request,FormData,File,crypto,URL});
+const documentAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/documents.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:documentAPI});
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('worker/pm-api.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,{exports:API,require:n=>n==='../lib/documents'?documentAPI:n==='../lib/file-download'?downloadAPI:n==='../lib/stages'?stageAPI:n==='../lib/pricing'?pricingAPI:n==='../lib/schedule'?scheduleAPI:transfer,Response,Request,FormData,File,crypto,URL});
 const parent=transfer.find(r=>r.kind==='folder').id;const ids=transfer.filter(r=>r.kind==='item').slice(0,5).map(r=>r.id);
 test('bulk line deletion validates every target, removes descendants and preserves shared files',async()=>{
  for(const id of ['delete-job','other-delete-job'])await post({id,kind:'folder',name:'Deletion fixture'});
@@ -27,6 +28,34 @@ test('bulk line deletion validates every target, removes descendants and preserv
  database.prepare("DELETE FROM entries WHERE id IN ('delete-job','other-delete-job','delete-other')").run();
 });
 async function post(v,origin='https://combined.test'){const body=new FormData();if(v.kind==='status'||v.action==='deleteStatus')v={stage_scope:parent,...v};for(const [k,value]of Object.entries(v))body.set(k,value instanceof File?value:String(value));const r=await API.pmPost(new Request('https://combined.test/api/pm/entries',{method:'POST',headers:{origin},body}),env);return {status:r.status,body:await r.json()};}
+test('labeled photos stay on the equipment item and marked-up copies use their own storage',async()=>{
+ const content='item-document:photos';
+ const original=new File(['original image'],'camera.jpg',{type:'image/jpeg'});
+ const marked=new File(['marked image'],'markup.jpg',{type:'image/jpeg'});
+ const job='photo-job';
+ const item='photo-equipment';
+ await post({id:job,kind:'folder',name:'Photo fixture'});
+ await post({id:item,kind:'item',parent:job,name:'Equipment',itemnumber:'1'});
+ const photo={kind:'file',parent:item,content,name:'Delivered · left side',file:original};
+ assert.equal((await post({...photo,id:'item-photo',parent:job})).status,400);
+ assert.equal((await post({...photo,id:'item-photo',name:''})).status,400);
+ assert.equal((await post({...photo,id:'item-photo',file:new File(['pdf'],'quote.pdf',{type:'application/pdf'})})).status,400);
+ assert.equal((await post({...photo,id:'item-photo'})).status,200);
+ assert.equal((await post({...photo,id:'item-photo-copy',name:'Delivered · marked up',file:marked})).status,200);
+ assert.equal((await post({id:'item-photo',action:'edit',name:'Delivered · receiving dock',content})).status,200);
+ const row=database.prepare('SELECT * FROM entries WHERE id=?').get('item-photo');
+ assert.equal(row.name,'Delivered · receiving dock');
+ assert.equal(row.parent,item);
+ assert.equal(row.content,content);
+ for(const [id,bytes] of [['item-photo','original image'],['item-photo-copy','marked image']]){
+  const response=await API.pmFile(new Request('https://combined.test/api/pm/file?id='+id),env);
+  assert.equal(response.headers.get('Content-Type'),'image/jpeg');
+  assert.match(response.headers.get('Content-Disposition'),/^inline/);
+  assert.equal(await response.text(),bytes);
+  await post({id,action:'delete'});
+ }
+ await post({id:job,action:'delete',delete_contents:'yes'});
+});
 test('renamed PDFs download with PDF type and extension while retaining original bytes',async()=>{
  await post({id:'download-job',kind:'folder',name:'Download fixture'});
  const payload='%PDF-1.7\noriginal quote bytes';
@@ -325,6 +354,19 @@ test('board moves atomically update stage and manual ranks without changing ship
  assert.equal((await post({action:'boardMove',id:'same-one',parent:'award-one',stage,ids:JSON.stringify(ids)})).status,400);
 });
 
+test('install dates are independent of receiving dates and can be cleared',async()=>{
+ const id='install-date-item';
+ assert.equal((await post({id,kind:'item',parent,name:'Install date fixture',itemnumber:'ID1',expected_receiving_date:'2026-12-12'})).status,200);
+ const row=()=>database.prepare('SELECT install_date,expected_receiving_date FROM entries WHERE id=?').get(id);
+ assert.equal(row().install_date,null);
+ assert.equal((await post({id,action:'metadata',install_date:'2026-12-15'})).status,200);
+ assert.equal(row().install_date,'2026-12-15');
+ assert.equal((await post({id,action:'metadata',install_date:'2026-02-30'})).status,400);
+ assert.equal(row().install_date,'2026-12-15');
+ assert.equal((await post({id,action:'metadata',install_date:''})).status,200);
+ assert.equal(row().install_date,null);
+ assert.equal(row().expected_receiving_date,'2026-12-12');
+});
 test('drawing review states persist independently per file and never change equipment stage or bytes',async()=>{
  const id='drawing-review-test';assert.equal((await post({id,kind:'file',parent:ids[0],content:'item-document:drawings',file:new File(['review bytes'],'drawing.pdf',{type:'application/pdf'})})).status,200);
  const item=database.prepare('SELECT * FROM entries WHERE id=?').get(ids[0]);const file=database.prepare('SELECT * FROM entries WHERE id=?').get(id);
@@ -335,6 +377,27 @@ test('drawing review states persist independently per file and never change equi
  assert.equal(await (await API.pmFile(new Request('https://combined.test/api/pm/file?id='+id),env)).text(),'review bytes');
 });
 
+test('submittal books support independent project document review statuses',async()=>{
+ const parent='submittal-books-project',section='project-document:submittal-spec-book';
+ const fileId='submittal-file',linkId='submittal-link';
+ assert.equal((await post({id:parent,kind:'folder',name:'Submittal test project'})).status,200);
+ assert.equal((await post({id:fileId,kind:'file',parent,content:section,file:new File(['specs'],'specs.pdf',{type:'application/pdf'})})).status,200);
+ assert.equal((await post({id:linkId,kind:'link',parent,content:section,name:'Spec link',url:'https://example.com/submittal'})).status,200);
+ const stage=id=>database.prepare('SELECT stage FROM entries WHERE id=?').get(id).stage;
+ assert.equal(stage(fileId),null);
+ for(const value of ['sent_waiting_reply','revise_and_resubmit','approved_as_noted','approved']){
+  assert.equal((await post({id:fileId,action:'submittalStatus',stage:value})).status,200);
+  assert.equal(stage(fileId),value);
+ }
+ assert.equal(stage(linkId),null);
+ assert.equal((await post({id:linkId,action:'submittalStatus',stage:'approved_as_noted'})).status,200);
+ assert.equal(stage(linkId),'approved_as_noted');
+ assert.equal((await post({id:fileId,action:'submittalStatus',stage:'invalid'})).status,400);
+ assert.equal((await post({id:parent,action:'submittalStatus',stage:'approved'})).status,400);
+ assert.equal((await post({parent,action:'reorderDocuments',document_section:section,ids:JSON.stringify([linkId,fileId])})).status,200);
+ assert.equal((await post({id:fileId,action:'documentRevisionNote',revision_note:'Review copy'})).status,200);
+ assert.equal(stage(fileId),'approved');
+});
 test('awarding retains Not carried items and their documents in quote history',async()=>{
  for(const action of ['jobCategory','edit']){
   const root='not-carried-'+action,drop=root+'-drop',keep=root+'-keep',other=root+'-other';

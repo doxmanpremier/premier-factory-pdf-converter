@@ -17,3 +17,108 @@
 .work-queue li button{justify-content:flex-start;text-align:left}
 .work-queue span,.work-queue p{font-size:.875rem;color:#485569}
 .work-queue p{margin-top:10px}
+
+.equipment-scroll > .equipment-table > thead > tr > th {
+  background: #f7f9fc;
+  color: #243349;
+  border-bottom: 2px solid #9aadc4;
+  padding: 14px 10px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.equipment-scroll > .equipment-table > thead > tr > th small {
+  display: block;
+  margin-top: 3px;
+  color: #465a73;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+[data-item-detail="yes"] .item-summary {
+  gap: 12px 24px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+}
+
+[data-item-detail="yes"] .item-summary span,
+[data-item-detail="yes"] .item-price-summary,
+[data-item-detail="yes"] .item-documents .filename,
+[data-item-detail="yes"] .specification-card p {
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+[data-item-detail="yes"] .item-summary small,
+[data-item-detail="yes"] .item-documents .document-category {
+  color: #243349;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+[data-item-detail="yes"] .item-summary small {
+  margin-bottom: 3px;
+}
+
+[data-item-detail="yes"] .item-summary select,
+[data-item-detail="yes"] .item-summary button,
+[data-item-detail="yes"] .item-navigation,
+[data-item-detail="yes"] .item-price-summary button,
+[data-item-detail="yes"] .item-documents select {
+  font-size: 15px;
+}
+
+[data-item-detail="yes"] .item-price-summary h2,
+[data-item-detail="yes"] .item-documents h3 {
+  color: #243349;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.equipment-table > tbody > .status-row > td {
+  color: #162338;
+  padding: 4px 6px;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.equipment-table .status-row .item-number,
+.equipment-table .status-row input:not([type=checkbox]),
+.equipment-table .status-row select,
+.equipment-table .status-row .inline-price-save button {
+  font-size: 17px;
+  color: #162338;
+}
+
+.equipment-table .status-row .inline-price input:not([type=checkbox]) {
+  width: 105px;
+  max-width: 105px;
+}
+
+.equipment-table .status-row .inline-price .compact-markup input {
+  width: 55px;
+  max-width: 55px;
+}
+
+.equipment-table .status-row .install-date-field {
+  min-width: 144px;
+}
+
+.equipment-table .status-row .install-coverage,
+.equipment-table .status-row .po-select,
+.equipment-table .item-note-row .next-action,
+.equipment-table .item-note-row .next-action button,
+.equipment-table .item-note-row .item-update-preview > summary {
+  color: #243349;
+  font-size: 15px;
+}
+
+.equipment-table .item-note-row .next-action {
+  padding: 4px 0;
+}

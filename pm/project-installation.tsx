@@ -78,7 +78,7 @@ function InstallQuoteEditor({parent, items, quotes, quote, quoteId, save, close,
    if (!remove && !ids.length) throw Error('Select at least one covered item.');
    await save(remove
     ? {action:'projectInstallQuote', id:parent, quoteKey:quoteId, remove:'yes'}
-    : {action:'projectInstallQuote', id:parent, quoteKey:quoteId, name:name.trim(), cost:(readAmount(cost,"installation cost")/100).toFixed(2), sell:(readAmount(sell,"customer sell price")/100).toFixed(2), coveredIds:JSON.stringify(ids)});
+    : {action:'projectInstallQuote', id:parent, quoteKey:quoteId, name:name.trim(), cost:(readAmount(cost,"installation cost")/100).toFixed(2), sell:((markup.trim()?markedUpCents(readAmount(cost,"installation cost"), Number(markup)):readAmount(sell,"customer sell price"))/100).toFixed(2), coveredIds:JSON.stringify(ids)});
    onSaved(remove?'Installation quote removed.':'Installation quote saved.');
   } catch (err) {
    setError(err instanceof Error && err.name !== 'TimeoutError'
@@ -111,12 +111,12 @@ function InstallQuoteEditor({parent, items, quotes, quote, quoteId, save, close,
    <span>Quote margin <b>{quote.sell > 0 ? ((quote.sell - quote.cost) / quote.sell * 100).toFixed(2) + '%' : '—'}</b></span>
   </div>}
   <form noValidate aria-busy={busy} onSubmit={event => {event.preventDefault(); void submit();}}>
-   <p>Enter the lump sum once and select the items it covers. Keep separate install costs on the other items. Enter a sell price of 0 if the customer price already includes this quote in the equipment lines.</p>
+   <p>Enter the lump sum once and select the items it covers. Keep separate install costs on the other items. Install markup applies to this quote’s install cost. Enter a sell price of 0 if the customer price already includes this quote in the equipment lines.</p>
    <label>Quote name <input autoFocus required maxLength={120} value={name} onChange={event=>setName(event.target.value)}/></label>
    <div className="net-total-row">
     <label>Install cost <input required inputMode="decimal" value={cost} onChange={event => setCost(event.target.value)}/></label>
-    <label>Customer sell price <input required inputMode="decimal" value={sell} onChange={event => setSell(event.target.value)}/></label>
-    <label>Markup % <input type="number" min="0" step="any" value={markup} onChange={event => setMarkup(event.target.value)}/></label>
+    <label>Customer sell price <input required inputMode="decimal" value={sell} onChange={event => {setSell(event.target.value);setMarkup('');}}/></label>
+    <label>Markup % install <input type="number" min="0" step="any" value={markup} onChange={event => setMarkup(event.target.value)}/></label>
     <button type="button" onClick={applyMarkup}>Calculate sell price</button>
    </div>
    <fieldset disabled={busy}><legend>Covered equipment · {ids.length} selected</legend>

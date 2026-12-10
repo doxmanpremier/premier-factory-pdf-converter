@@ -74,6 +74,9 @@ export function projectInstallTotals(items: any[], entries: any[], quote: Projec
  const covered = new Set(quotes.flatMap(entry=>entry.coveredIds));
  const quotedCost=quotes.reduce((sum,entry)=>sum+entry.cost,0);
  const quotedSell=quotes.reduce((sum,entry)=>sum+entry.sell,0);
+ const separatelyPricedQuotes=quotes.filter(entry=>entry.sell>0);
+ const separatelyPricedInstallCost=separatelyPricedQuotes.reduce((sum,entry)=>sum+entry.cost,0);
+ const installMarkup=separatelyPricedInstallCost>0?(quotedSell-separatelyPricedInstallCost)/separatelyPricedInstallCost*100:null;
  const overlap = items.filter(item => covered.has(item.id) && item.install_cost_cents > 0);
  const lines = items.map(item => {
   const saved = itemPricing(item, entries);
@@ -84,7 +87,7 @@ export function projectInstallTotals(items: any[], entries: any[], quote: Projec
  const cost = quotedCost + lines.reduce((total, line) => total + (line.cost ?? 0), 0);
  const sell = quotedSell + lines.reduce((total, line) => total + (line.sell ?? 0), 0);
  const profit = sell - cost;
- return { install, cost, sell, profit, margin: sell > 0 ? profit / sell * 100 : null,
+ return { install, cost, sell, profit, installMarkup, quotedSell, margin: sell > 0 ? profit / sell * 100 : null,
   complete: lines.every(line => line.cost !== null && line.sell !== null), overlap };
 }
 

@@ -1,6 +1,7 @@
 
 import {moneyCents,pricingSnapshot,pricingFields,markedUpCents,landedSell,markupNeedsRecalculation,installationCost,discountedPostAward,pricingAfterQuantity} from '../lib/pricing';
 import transfer from './pm-transfer.json';
+import {submittalSpecBookSection,submittalReviewStatuses} from '../lib/documents';
 import {validateSchedule} from '../lib/schedule';
 import {defaultStatuses,statusesFor} from '../lib/stages';
 import {downloadDetails,downloadDisposition} from '../lib/file-download';
@@ -54,6 +55,17 @@ export async function pmPost(req:Request,env:PMEnv){
     statements.push(env.DB.prepare("UPDATE entries SET kind='archived_item' WHERE id=? AND owner=? AND kind='item'").bind(item.id,owner));continue;
    }
    const mapped=awarded||next.find(s=>s.name===item.stage)||next.find(s=>(s.content||s.name)===(original?.content||original?.name||item.stage))||next[0];statements.push(env.DB.prepare('UPDATE entries SET stage=? WHERE id=? AND owner=?').bind(mapped.name,item.id,owner));}return statements;
+ }
+ if(action==='saveDataPlate'){
+  if(existing?.kind!=='item')return out({error:'Equipment item not found.'},404);
+  const model=String(form.get('model')||'').trim(), serial=String(form.get('serial')||'').trim();
+  if(model.length>200||serial.length>200)return out({error:'Model and serial number can be up to 200 characters each.'},400);
+  const plateId='data-plate:'+id;
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO entries (id,owner,parent,kind,name,content,created) SELECT ?,owner,id,'data_plate','Data plate',?,? FROM entries WHERE id=? AND owner=? AND kind='item' ON CONFLICT(id) DO UPDATE SET content=excluded.content WHERE entries.owner=excluded.owner AND entries.parent=excluded.parent AND entries.kind='data_plate'").bind(plateId,serial,new Date().toISOString(),id,owner),
+   env.DB.prepare("UPDATE entries SET model=? WHERE id=? AND owner=? AND kind='item'").bind(model||null,id,owner),
+  ]);
+  return out({ok:true});
  }
  if(action==='importSchedule'){
   const parent=String(form.get('parent')||'');let root=await env.DB.prepare("SELECT * FROM entries WHERE id=? AND owner=? AND kind='folder'").bind(parent,owner).first<any>();let depth=0;
@@ -153,7 +165,7 @@ export async function pmPost(req:Request,env:PMEnv){
  }
  if(action==='reorderDocuments'){
   const parent=String(form.get('parent')||''),section=String(form.get('document_section')||'');
-  const allowed=['item-document:quote','item-document:po','item-document:drawings','item-document:acknowledgments','project-document:drawings','project-document:specifications','project-document:schedule','project-document:quote'];
+  const allowed=['item-document:quote','item-document:po','item-document:drawings','item-document:acknowledgments','project-document:drawings','project-document:specifications','project-document:schedule','project-document:quote',submittalSpecBookSection];
   const ids=JSON.parse(String(form.get('ids')||'[]'));
   if(!parent||!allowed.includes(section)||!Array.isArray(ids)||!ids.length||ids.length>2000||ids.some(i=>typeof i!=='string')||new Set(ids).size!==ids.length)return out({error:'Invalid document order.'},400);
   const parentRow=await env.DB.prepare("SELECT kind FROM entries WHERE id=? AND owner=?").bind(parent,owner).first<{kind:string}>();
@@ -230,6 +242,8 @@ export async function pmPost(req:Request,env:PMEnv){
    for(const target of targets)statements.push(env.DB.prepare("INSERT INTO entries (id,owner,parent,kind,name,content,date,created) VALUES (?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),owner,target!.id,'note','Shared item update',content,date,new Date().toISOString()));
   }else{
    const shipping=String(form.get('shipping_destination')||''),receiving=String(form.get('expected_receiving_date')||'');
+   const installDate=String(form.get('install_date')||'');
+   if(form.has('install_date')&&(action!=='metadata'||!validShipping('',installDate)))return out({error:'Choose a valid install date.'},400);
    if(!validShipping(shipping,receiving))return out({error:'Choose a valid shipping destination and receiving date.'},400);
    if(action==='bulkShipping'&&!form.has('shipping_destination')&&!form.has('expected_receiving_date'))return out({error:'Enter shipping details.'},400);
    const quote=String(form.get('quote_number')||'').trim();
@@ -242,6 +256,7 @@ export async function pmPost(req:Request,env:PMEnv){
    for(const target of targets){
     if(action==='bulkStatus')statements.push(env.DB.prepare('UPDATE entries SET stage=? WHERE id=? AND owner=?').bind(stage,target!.id,owner),...statusEvents(String(target!.id),String(target!.stage||''),stage));
     if(form.has('shipping_destination'))statements.push(env.DB.prepare('UPDATE entries SET shipping_destination=? WHERE id=? AND owner=?').bind(shipping||null,target!.id,owner));
+    if(form.has('install_date'))statements.push(env.DB.prepare('UPDATE entries SET install_date=? WHERE id=? AND owner=?').bind(installDate||null,target!.id,owner));
     if(form.has('expected_receiving_date'))statements.push(env.DB.prepare('UPDATE entries SET expected_receiving_date=? WHERE id=? AND owner=?').bind(receiving||null,target!.id,owner));
     if(form.has('quote_number'))statements.push(env.DB.prepare('UPDATE entries SET quote_number=? WHERE id=? AND owner=?').bind(quote||null,target!.id,owner));
     if(form.has('po_number'))statements.push(env.DB.prepare('UPDATE entries SET po_number=? WHERE id=? AND owner=?').bind(po||null,target!.id,owner));
@@ -259,13 +274,22 @@ export async function pmPost(req:Request,env:PMEnv){
  }
  if(action==='documentRevisionNote'){
   if(!existing||!['file','link'].includes(existing.kind))return out({error:'Document not found.'},404);
-  const allowed=['item-document:quote','item-document:po','item-document:drawings','item-document:acknowledgments','project-document:quote','project-document:drawings','project-document:specifications','project-document:schedule'];
+  const allowed=['item-document:quote','item-document:po','item-document:drawings','item-document:acknowledgments','project-document:quote','project-document:drawings','project-document:specifications','project-document:schedule',submittalSpecBookSection];
   if(!allowed.includes(existing.content||''))return out({error:'Choose a document in a document section.'},400);
   const container=await env.DB.prepare("SELECT kind FROM entries WHERE id=? AND owner=? AND kind IN ('folder','item')").bind(existing.parent,owner).first<any>();
   if(!container||container.kind!==(existing.content.startsWith('item-document:')?'item':'folder'))return out({error:'Document location not found.'},404);
   if(!form.has('revision_note')||String(form.get('revision_note')).length>2000)return out({error:'Enter a revision note of 2,000 characters or fewer.'},400);
   const note=String(form.get('revision_note')).trim();
   await env.DB.prepare('UPDATE entries SET revision_note=? WHERE id=? AND owner=?').bind(note||null,id,owner).run();return out({ok:true});
+ }
+ if(action==='submittalStatus'){
+  if(!existing||!['file','link'].includes(existing.kind)||existing.content!==submittalSpecBookSection)return out({error:'Choose a Submittal Spec Book document.'},400);
+  const project=await env.DB.prepare("SELECT id FROM entries WHERE id=? AND owner=? AND kind='folder' AND parent IS NULL").bind(existing.parent,owner).first();
+  if(!project)return out({error:'Project not found.'},404);
+  const status=String(form.get('stage')||'');
+  if(!submittalReviewStatuses.some(([value])=>value===status))return out({error:'Choose a valid submittal status.'},400);
+  await env.DB.prepare('UPDATE entries SET stage=? WHERE id=? AND owner=?').bind(status,id,owner).run();
+  return out({ok:true});
  }
  if(action==='drawingStatus'){
   if(!existing||!['file','link'].includes(existing.kind)||existing.content!=='item-document:drawings')return out({error:'Choose an item drawing.'},400);
@@ -418,20 +442,28 @@ export async function pmPost(req:Request,env:PMEnv){
  }
  if(existing)return out({ok:true});
  const parent=String(form.get('parent')||'')||null;const kind=String(form.get('kind')||'folder');
- if(parent){const folder=await env.DB!.prepare("SELECT id FROM entries WHERE id=? AND owner=? AND kind IN ('folder','item')").bind(parent,owner).first();if(!folder)return out({error:'Folder not found.'},404);}
+ const itemPhoto=content==='item-document:photos';
+ if(parent){const folder=await env.DB!.prepare("SELECT id,kind FROM entries WHERE id=? AND owner=? AND kind IN ('folder','item')").bind(parent,owner).first();if(!folder)return out({error:'Folder not found.'},404);if(itemPhoto&&folder.kind!=='item')return out({error:'Open an equipment item to add a photo.'},400);}
+ if(itemPhoto&&(kind!=='file'||!name))return out({error:'Enter a photo label and choose an image.'},400);
  if(!['folder','link','note','file','task','stage','item','status'].includes(kind))return out({error:'Invalid item type.'},400);
  if(!['folder','stage','status'].includes(kind)&&!parent)return out({error:'Open a project folder first.'},400);
  if(kind==='item'){
   if(!itemnumber)return out({error:'Enter an item number.'},400);
  }
  if(kind==='status'&&await env.DB.prepare("SELECT id FROM entries WHERE owner=? AND kind='status' AND stage_scope IS ? AND (lower(name)=lower(?) OR (?!='' AND content=?))").bind(owner,scope,name,content,content).first())return out({error:'This stage already exists. Select it to edit it.'},409);
+ if(content==='item-document:data-plate'){
+  const photo=form.get('file');
+  if(kind!=='file'||!parent||!await env.DB.prepare("SELECT id FROM entries WHERE id=? AND owner=? AND kind='item'").bind(parent,owner).first())return out({error:'Open an equipment item to add a data plate photo.'},400);
+  if(!(photo instanceof File)||!['image/png','image/jpeg','image/webp'].includes(photo.type)||!photo.size)return out({error:'Choose a JPG, PNG or WebP image.'},400);
+ }
  let url=String(form.get('url')||'').trim();let key=null;let mime=null;let size=null;let title=name;
  if(kind==='link'){try{if(new URL(url).protocol!=='https:')throw 0;}catch{return out({error:'Enter a valid HTTPS document link.'},400);}}
  if(kind==='note'&&(!title||!content||!/^\d{4}-\d{2}-\d{2}$/.test(date)))return out({error:'Enter note text and a valid date.'},400);
  if(kind==='file'||kind==='note'&&form.get('file') instanceof File){
   const file=form.get('file');if(!(file instanceof File))return out({error:'Choose a file.'},400);if(file.size>25*1024*1024)return out({error:'Files can be up to 25 MB. Use a Drive link for larger files.'},400);
   if(kind==='note'&&(!['image/png','image/jpeg','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024))return out({error:'Choose a PNG, JPEG or WebP screenshot up to 10 MB.'},400);
-  if(kind==='file')title=file.name.slice(0,300);mime=file.type||'application/octet-stream';size=file.size;key=owner+'/'+id;await env.BUCKET!.put(key,file.stream(),{httpMetadata:{contentType:mime}});
+  if(itemPhoto&&(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size))return out({error:'Choose a JPEG, PNG, or WebP photo.'},400);
+  if(kind==='file'&&!itemPhoto)title=file.name.slice(0,300);mime=file.type||'application/octet-stream';size=file.size;key=owner+'/'+id;await env.BUCKET!.put(key,file.stream(),{httpMetadata:{contentType:mime}});
  }
  if(!title || (kind==='note'&&!content))return out({error:'Enter the required fields.'},400);
  if(kind==='note'&&!/^\d{4}-\d{2}-\d{2}$/.test(date))return out({error:'Choose a date.'},400);
