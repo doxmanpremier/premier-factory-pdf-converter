@@ -188,3 +188,5 @@
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+
+.equipment-table .equipment-spec { min-width: 220px; max-width: 440px; white-space: pre-wrap; overflow-wrap: anywhere; }

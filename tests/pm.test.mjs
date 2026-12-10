@@ -56,6 +56,24 @@ test('labeled photos stay on the equipment item and marked-up copies use their o
  }
  await post({id:job,action:'delete',delete_contents:'yes'});
 });
+test('project photos stay at the project level and preserve photo labels',async()=>{
+ const job='project-photo-job', item='project-photo-item', folder='project-photo-folder';
+ await post({id:job,kind:'folder',name:'Photo fixture'});
+ await post({id:item,kind:'item',parent:job,name:'Equipment',itemnumber:'1'});
+ await post({id:folder,kind:'folder',parent:job,name:'Nested folder'});
+ const photo={id:'project-photo',kind:'file',parent:job,content:'project-document:photos',name:'Receiving dock',file:new File(['photo'],'camera.jpg',{type:'image/jpeg'})};
+ for(const invalidParent of [item,folder])assert.equal((await post({...photo,parent:invalidParent})).status,400);
+ assert.equal((await post({...photo,file:new File(['pdf'],'spec.pdf',{type:'application/pdf'})})).status,400);
+ assert.equal((await post(photo)).status,200);
+ assert.equal((await post({...photo,id:'project-photo-copy',name:'Receiving dock (marked up)'})).status,200);
+ for(const id of ['project-photo','project-photo-copy']){
+  const row=database.prepare('SELECT parent,content,name FROM entries WHERE id=?').get(id);
+  assert.equal(row.parent,job);
+  assert.equal(row.content,photo.content);
+  assert.ok(row.name.startsWith(photo.name));
+ }
+ await post({id:job,action:'delete',delete_contents:'yes'});
+});
 test('renamed PDFs download with PDF type and extension while retaining original bytes',async()=>{
  await post({id:'download-job',kind:'folder',name:'Download fixture'});
  const payload='%PDF-1.7\noriginal quote bytes';

@@ -8,16 +8,17 @@ import NextAction from './next-action';
 import InlinePricing from './inline-pricing';
 import PricingTotals from './pricing-totals';
 import {matchesFactories,pricingSnapshot,type SavedInstallQuote} from '../lib/pricing';
-import {itemPricing,dollars} from '../lib/pricing';
+import {itemPricing,itemNetTotals,dollars} from '../lib/pricing';
 import {sortListEquipment,sortEquipment} from '../lib/board-order';
 import EquipmentImport from './equipment-import';
 import PricingConversionPrompt from './pricing-conversion-prompt';
 
 import {equipmentExportGrid} from '../lib/equipment-import';
 import BulkActions from './bulk-actions';
-import {latestItemUpdates} from '../lib/latest-notes';
+import {emailDetails,latestItemUpdates} from '../lib/latest-notes';
+import {cleanExcerpt,nextTask} from '../lib/activity';
 import ItemUpdatePreview from './item-update-preview';
-import {itemWorkFlags} from '../lib/project-insights';
+import {isImportedSpecification,itemWorkFlags} from '../lib/project-insights';
 import {selectionForVisible} from '../lib/workspace';
 import {orderedItems,moveItem} from '../lib/item-order';
 export function statusSurface(color:string){return '#'+[1,3,5].map(i=>Math.round(parseInt(color.slice(i,i+2),16)*0.24+255*0.76).toString(16).padStart(2,'0')).join('');}
@@ -26,8 +27,8 @@ import {defaultStatuses,statusesFor,projectScope} from '../lib/stages';
 export {defaultStatuses,statusesFor} from '../lib/stages';
 
 const tablePresets=[['equipment','Equipment'],['purchasing','Purchasing & deliveries'],['pricing','Pricing'],['all','Full spreadsheet']] as const;
-const editableColumns=['quantity','category','manufacturer','model','installcoverage','status','drawings','quote','po','shipping','receiving','installdate','actions','unitnet','totalnet','freight','install','landedcost','markup','sell','profit'];
-const columnLabels:Record<string,string>={quantity:'Quantity',category:'Category',manufacturer:'Manufacturer',model:'Model number',installcoverage:'Install accounted for?',status:'Status',drawings:'Shop drawings needed',quote:'Quote number',shipping:'Shipping to',receiving:'Expected receiving date',installdate:'Install date',actions:'Item actions',unitnet:'My net / unit',totalnet:'My total net',freight:'Freight',install:'Install',landedcost:'My landed cost',markup:'Markup %',sell:'Sell net',profit:'Profit $'};
+const editableColumns=['quantity','category','manufacturer','model','spec','installcoverage','status','drawings','quote','po','shipping','receiving','installdate','actions','unitnet','totalnet','freight','install','landedcost','markup','sell','profit'];
+const columnLabels:Record<string,string>={quantity:'Quantity',category:'Category',manufacturer:'Manufacturer',model:'Model number',spec:'Spec',installcoverage:'Install accounted for?',status:'Status',drawings:'Shop drawings needed',quote:'Quote number',shipping:'Shipping to',receiving:'Expected receiving date',installdate:'Install date',actions:'Item actions',unitnet:'My net / unit',totalnet:'My total net',freight:'Freight',install:'Install',landedcost:'My landed cost',markup:'Markup %',sell:'Sell net',profit:'Profit $'};
 type SavedEquipmentView={id:string;name:string;hiddenColumns:string[];columnOrder?:string[]};
 
 export default function Equipment({installation,entries,parent,query,save,busy,open,setModal,controls,board=false,onBoardChange,filters,onFiltersChange}:any){
@@ -44,7 +45,7 @@ export default function Equipment({installation,entries,parent,query,save,busy,o
  const installSource=(item:{id:string;install_cost_cents?:number|null})=>
   installation?.covered.has(item.id)?'quote':Number(item.install_cost_cents)>0?'itemized':null;
  const factorySelection:string[]=Array.isArray(filters.factories)?filters.factories:manufacturerFilter&&manufacturerFilter!=='all'?[manufacturerFilter]:[];
- const columnKeys=quoting?['select','number','quantity','category','manufacturer','model','installcoverage','status','drawings','po','actions','unitnet','totalnet','freight','install','landedcost','markup','sell','profit']:['select','number','quantity','category','manufacturer','model','installcoverage','status','drawings','quote','po','shipping','receiving','installdate','actions','unitnet','totalnet','freight','install','landedcost','markup','sell','profit'];
+ const columnKeys=quoting?['select','number','quantity','category','manufacturer','model','spec','installcoverage','status','drawings','po','actions','unitnet','totalnet','freight','install','landedcost','markup','sell','profit']:['select','number','quantity','category','manufacturer','model','spec','installcoverage','status','drawings','quote','po','shipping','receiving','installdate','actions','unitnet','totalnet','freight','install','landedcost','markup','sell','profit'];
  const [viewState,saveViewState]=useScopedState('equipment-table-views',{view:'',filters:{savedViews:[] as SavedEquipmentView[]}});
  const savedViews=Array.isArray(viewState.filters?.savedViews)?viewState.filters.savedViews:[];
  const requestedView=viewState.view||filters.tableView;
@@ -57,8 +58,10 @@ export default function Equipment({installation,entries,parent,query,save,busy,o
  const [draftOrder,setDraftOrder]=useState<string[]|null>(null);
  const [newViewName,setNewViewName]=useState<string|null>(null);
  const [viewFeedback,setViewFeedback]=useState('');
- const presetHidden=editableColumns.filter(key=>preset==='equipment'?!['quantity','category','manufacturer','model','installcoverage','status','actions',...(quoting?['po']:[])].includes(key):preset==='purchasing'?['unitnet','totalnet','freight','install','landedcost','markup','sell','profit'].includes(key):preset==='pricing'?['model','status','drawings','quote','po','shipping','receiving','installdate'].includes(key):false);
- const hiddenForView=draftColumns??savedView?.hiddenColumns??(!viewState.view&&Array.isArray(filters.hiddenColumns)?filters.hiddenColumns:presetHidden);
+ const presetHidden=editableColumns.filter(key=>key==='spec'||(preset==='equipment'?!['quantity','category','manufacturer','model','spec','installcoverage','status','actions',...(quoting?['po']:[])].includes(key):preset==='purchasing'?['unitnet','totalnet','freight','install','landedcost','markup','sell','profit'].includes(key):preset==='pricing'?['model','status','drawings','quote','po','shipping','receiving','installdate'].includes(key):false));
+ const hiddenForView=draftColumns??(savedView
+  ? savedView.columnOrder?.includes('spec')?savedView.hiddenColumns:[...savedView.hiddenColumns,'spec']
+  : !viewState.view&&Array.isArray(filters.hiddenColumns)?[...filters.hiddenColumns,'spec']:presetHidden);
  const preferredOrder=draftOrder??savedView?.columnOrder??[];
  const orderedColumns=[...new Set([...preferredOrder.filter(key=>editableColumns.includes(key)),...editableColumns])];
  const visibleColumns=['select','number',...orderedColumns.filter(key=>columnKeys.includes(key)&&!hiddenForView.includes(key))];
@@ -95,11 +98,73 @@ export default function Equipment({installation,entries,parent,query,save,busy,o
 
  const statuses=statusesFor(entries,projectScope(entries,parent));const allUnits=orderedItems(entries,parent);const units=allUnits.filter((i:any)=>[i.name,i.itemnumber,i.manufacturer,i.model,i.quote_number,i.po_number].join(' ').toLowerCase().includes(query.toLowerCase())).filter((i:any)=>matchesWork(i)&&(stageFilter==='all'||i.stage===stageFilter)&&matchesFactories(i,factorySelection)&&(selectedInstallQuote?selectedInstallItems.has(i.id):installFilter==="all"||(installFilter==="yes")===!!installSource(i)));units.splice(0,units.length,...(board?sortEquipment(units,sort):sortListEquipment(units,statuses,sort)));
  const priceMap=new Map<string,ReturnType<typeof itemPricing>>(allUnits.map((i:any)=>[i.id,itemPricing(i,entries,true)]));const priced=units.filter((i:any)=>priceMap.get(i.id)!.total!==null);const costed=units.filter((i:any)=>priceMap.get(i.id)!.cost!==null);const customerTotal=priced.reduce((n:number,i:any)=>n+priceMap.get(i.id)!.total!,0),myTotal=costed.reduce((n:number,i:any)=>n+priceMap.get(i.id)!.cost!,0);const complete=units.length>0&&priced.length===units.length&&costed.length===units.length;
+ const specs=useMemo(()=>{
+  const result=new Map<string,string>();
+  for(const entry of entries){
+   if(!isImportedSpecification(entry))continue;
+   const text=String(entry.content??'').match(/(?:^|\n\n)Specification:\r?\n([\s\S]*?)(?=\r?\n\r?\n(?:Accessory \/ option|Factory discount|Spreadsheet notes:|Special:)|$)/)?.[1]?.trim();
+   if(text)result.set(entry.parent,text);
+  }
+  return result;
+ },[entries]);
  const recentNotes=useMemo(()=>latestItemUpdates(entries),[entries]);
  function notePreview(i:any){const entry=recentNotes.get(i.id);return entry?<ItemUpdatePreview key={entry.id} entry={entry} itemNumber={i.itemnumber} entries={entries}/>:null;}
  function status(i:any){return statuses.find((s:any)=>s.name===i.stage)||{name:i.stage||'Pending quote',color:'#737d89'};}
  const selector=(i:any)=><select aria-label={'Status for '+i.itemnumber} className="status-select" style={{color:statusInk(status(i).color),borderColor:'currentColor',background:status(i).color}} value={i.stage||'Pending quote'} disabled={busy} onChange={e=>save({action:'status',id:i.id,stage:e.target.value})}>{statuses.map((s:any)=><option key={s.name} value={s.name}>{s.name}</option>)}</select>;
  function cell(i:any,field:string,label:string){const active=editing?.id===i.id&&editing?.field===field;async function commit(){if(!editing)return;const value=editing.value.trim();if(value!==String(i[field]??'')){if(!await save({...i,color:i.color||'#607d8b',action:'edit',[field]:value}))return;}setEditing(null);}return active?<input autoFocus aria-label={label+' for '+i.itemnumber} type={field==='quantity'?'number':'text'} min={field==='quantity'?0:undefined} step={field==='quantity'?'any':undefined} value={editing!.value} disabled={busy} onChange={e=>setEditing({...editing!,value:e.target.value})} onBlur={commit} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}if(e.key==='Escape'){e.preventDefault();setEditing(null);}}}/>:<span className="editable-cell" tabIndex={0} title={'Click or press Enter to edit '+label.toLowerCase()} onClick={()=>!busy&&setEditing({id:i.id,field,value:String(i[field]??'')})} onKeyDown={e=>{if(e.key==='Enter'&&!busy)setEditing({id:i.id,field,value:String(i[field]??'')});}}>{i[field]??'—'}</span>;}
+ async function exportCurrentView(){
+  setExporting(true);
+  setMessage('');
+  try{
+   const XLSX=await import('xlsx');
+   const split:Record<string,string[]> = {
+    unitnet:['My net / unit (pre-award)','My net / unit (post-award)'],
+    totalnet:['My total net (pre-award)','My total net (post-award)'],
+    install:['Install','Install %'],
+   };
+   const columns=visibleColumns.filter(key=>key!=='select'&&key!=='actions');
+   const headers=columns.flatMap(key=>split[key]??[key==='number'?'Item number':key==='po'?numberLabel:columnLabels[key]]);
+   const money=(cents:number|null|undefined)=>cents==null?null:cents/100;
+   const rows=units.map((item:any)=>{
+    const net=itemNetTotals(item);
+    const pricing=priceMap.get(item.id)!;
+    const coverage=installSource(item);
+    const shipping:Record<string,string>={warehouse:'Warehouse',job_site:'Job site',fabricator:'Fabricator',installer:'Installer'};
+    const values:Record<string,(string|number|null)[]> = {
+     number:[String(item.itemnumber??'')], quantity:[item.quantity],
+     category:[item.name], manufacturer:[item.manufacturer], model:[item.model], spec:[specs.get(item.id)??null],
+     installcoverage:[coverage==='quote'?'Yes · '+installation?.covered.get(item.id)+(item.install_cost_cents>0?' · Review overlap':''):coverage==='itemized'?'Yes · Itemized':'No'],
+     status:[status(item).name],
+     drawings:[item.shop_drawings==='yes'?'Yes':item.shop_drawings==='no'?'No':null],
+     quote:[item.quote_number], po:[item[numberField]], shipping:[shipping[item.shipping_destination]??null],
+     receiving:[item.expected_receiving_date], installdate:[item.install_date],
+     unitnet:[money(item.unit_cost_cents),money(item.post_award_cost_cents)], totalnet:[money(net.pre),money(net.post)],
+     freight:[money(item.freight_cost_cents)], install:[money(item.install_cost_cents),item.install_mode==='percent'?item.install_percent:null],
+     landedcost:[money(pricing.landedCost)], markup:[item.pricing_mode==='markup'?item.markup_percent:null],
+     sell:[money(pricing.total)], profit:[money(pricing.profit)],
+    };
+    const task=nextTask(entries,item.id);
+    const update=recentNotes.get(item.id);
+    const email=update?.kind==='email'?emailDetails(update):null;
+    const preview=email?[update.name,email.from,cleanExcerpt(email.body)].filter(Boolean).join(' · '):update?.content;
+    return [...columns.flatMap(key=>values[key]),task?.name,task?.date,task?.content,preview,update?.created?.slice(0,10)];
+   });
+   headers.push('Next action','Next action due','Waiting on','Latest email or note','Latest update date');
+   const sheet=XLSX.utils.aoa_to_sheet([headers,...rows]);
+   sheet['!cols']=headers.map(label=>({wch:(label==='Latest email or note'||label==='Spec')?55:Math.max(16,label.length+3)}));
+   sheet['!autofilter']={ref:sheet['!ref']!};
+   const book=XLSX.utils.book_new();
+   XLSX.utils.book_append_sheet(book,sheet,'Equipment');
+   const project=entries.find((entry:any)=>entry.id===parent)?.name||'Project';
+   const filename=project.replace(/[<>:"/\\|?*]/g,'-')+' - Equipment view.xlsx';
+   XLSX.writeFile(book,filename,{compression:true});
+   setMessage('Exported '+units.length+' equipment items from the current view.');
+  }catch(error:any){
+   setMessage('Export failed: '+error.message);
+  }finally{
+   setExporting(false);
+  }
+ }
  async function exportPricing(){setExporting(true);setMessage('');try{const XLSX=await import('xlsx'),book=XLSX.utils.book_new(),sheet=XLSX.utils.aoa_to_sheet(equipmentExportGrid(allUnits));sheet['!cols']=Array.from({length:20},(_,index)=>({wch:index===2?34:index===18?40:22}));sheet['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:allUnits.length,c:19}})};XLSX.utils.book_append_sheet(book,sheet,'Items & pricing');const guide=XLSX.utils.aoa_to_sheet([['Saved pricing export'],['All items in this project are included, regardless of filters.'],['Pre/post net is per unit. Freight, Install net and Sell net are whole-line amounts.'],['Install % = percentage x active unit net x quantity. Markup % is on pre-award net x quantity + freight + install.'],['Saved Sell net preserves the original quoted Sell net, including markup-based quotes after cost discounts.'],['Clear Saved Sell net when you want markup recalculated on import.'],['Item IDs match this project first. Exported files from other projects match by item number and details.'],['Blank cells keep existing values. Use 0 for a real zero. Files and notes are not contained in this spreadsheet.']]);guide['!cols']=[{wch:120}];XLSX.utils.book_append_sheet(book,guide,'Instructions');const bytes=XLSX.write(book,{bookType:'xlsx',type:'array'}),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),link=document.createElement('a'),project=entries.find((i:any)=>i.id===parent)?.name||'Project';link.href=url;link.download=project.replace(/[<>:"/\\|?*]/g,'-')+' - Items and pricing.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setMessage(`Exported all ${allUnits.length} items with their saved pricing.`);}catch(e:any){setMessage('Export failed: '+e.message);}finally{setExporting(false);}}
  async function reorderStage(name:string,target:string){if(busy||name===target)return;const names=moveItem(statuses.map((s:any)=>s.name),name,target);const ok=await save({action:'reorderStatuses',stage_scope:projectScope(entries,parent),names:JSON.stringify(names)});setMessage(ok?'Stage order saved for all '+(quoting?'Quoting':'Awarded')+' Jobs.':'Could not save stage order.');}
  const headerCells={
@@ -109,6 +174,7 @@ export default function Equipment({installation,entries,parent,query,save,busy,o
   category:<th>Category</th>,
   manufacturer:<th>Manufacturer</th>,
   model:<th>Model number</th>,
+  spec:<th>Spec</th>,
   installcoverage:<th>Install accounted for?</th>,
   status:<th>Status</th>,
   drawings:<th>Shop drawings needed</th>,
@@ -135,6 +201,7 @@ export default function Equipment({installation,entries,parent,query,save,busy,o
   category:<td className="item-emphasis">{cell(i,'name','Category')}<small>{entries.filter((x:any)=>x.parent===i.id&&['file','link'].includes(x.kind)).length} documents</small></td>,
   manufacturer:<td className="item-emphasis">{cell(i,'manufacturer','Manufacturer')}</td>,
   model:<td>{cell(i,'model','Model number')}</td>,
+  spec:<td className="equipment-spec">{specs.get(i.id)||'—'}</td>,
   installcoverage:<td>{installSource(i)==='quote'?<><strong>Yes</strong><small className="install-coverage">{installation.covered.get(i.id)}{i.install_cost_cents>0?' · Review overlap':''}</small></>:installSource(i)==='itemized'?<><strong>Yes</strong><small className="install-coverage">Itemized</small></>:'No'}</td>,
   status:<td>{selector(i)}</td>,
   drawings:<td><select aria-label={'Shop drawings needed for '+i.itemnumber} value={i.shop_drawings||''} disabled={busy} onChange={e=>save({action:'metadata',id:i.id,shop_drawings:e.target.value})}><option value="">Not set</option><option value="yes">Yes</option><option value="no">No</option></select></td>,
@@ -148,7 +215,7 @@ export default function Equipment({installation,entries,parent,query,save,busy,o
   };
  }
  function change(n:string){setSelected(n);setCustom(false);setDeleteOpen(false);const s=statuses.find((s:any)=>s.name===n);setLabel(n);setColor(s.color);setMessage('');}
- return <section className="equipment" id="equipment-list"><div className="section-title"><div><h2><FileText size={19}/>Equipment items <span>{units.length}</span></h2><p className="panel-subtitle">{board?'Drag cards to arrange items.':'Items follow your stage order. Click a detail or press Enter to edit it.'}</p></div><details className="equipment-actions"><summary>Import / Export & settings</summary><div className="equipment-buttons"><a className="template-download" href="/PM_Pricing_Import_Template.xlsx" download>Blank pricing template</a><PricingConversionPrompt/><a className="template-download" href="/PM_Equipment_Accessory_Import_Template.xlsx" download>Blank equipment &amp; accessories template</a><button disabled={busy||exporting||!allUnits.length} onClick={exportPricing}>{exporting?'Exporting...':'Export items & pricing'}</button><button onClick={()=>setSettings(true)}><Settings2 size={15}/>Edit stages & colors</button><button disabled={busy} onClick={()=>{setPricingImport(false);setImporting(true);}}>Import items & pricing</button><button disabled={busy} onClick={()=>{setPricingImport(true);setImporting(true);}}>Upload bulk pricing</button></div></details></div>
+ return <section className="equipment" id="equipment-list"><div className="section-title"><div><h2><FileText size={19}/>Equipment items <span>{units.length}</span></h2><p className="panel-subtitle">{board?'Drag cards to arrange items.':'Items follow your stage order. Click a detail or press Enter to edit it.'}</p></div><details className="equipment-actions"><summary>Import / Export & settings</summary><div className="equipment-buttons"><a className="template-download" href="/PM_Pricing_Import_Template.xlsx" download>Blank pricing template</a><PricingConversionPrompt/><a className="template-download" href="/PM_Equipment_Accessory_Import_Template.xlsx" download>Blank equipment &amp; accessories template</a>{!board&&<button disabled={busy||exporting||!units.length} onClick={exportCurrentView}>Export current equipment view to Excel</button>}<button disabled={busy||exporting||!allUnits.length} onClick={exportPricing}>{exporting?'Exporting...':'Export items & pricing'}</button><button onClick={()=>setSettings(true)}><Settings2 size={15}/>Edit stages & colors</button><button disabled={busy} onClick={()=>{setPricingImport(false);setImporting(true);}}>Import items & pricing</button><button disabled={busy} onClick={()=>{setPricingImport(true);setImporting(true);}}>Upload bulk pricing</button></div></details></div>
  {message&&<p role="status" className="bulk-message">{message}</p>}<details className="quick-add-toggle"><summary>Add equipment item</summary><QuickAdd key={parent} parent={parent} statuses={statuses} entries={entries} save={save} busy={busy}/></details><div className="work-filters"><details className="factory-filter"><summary>Factories: {factorySelection.length?factorySelection.length+' selected':'All'}</summary><div className="factory-filter-options"><button type="button" onClick={()=>onFiltersChange({...filters,factories:[],manufacturerFilter:'all'})}>All factories</button>{Array.from(new Set<string>(allUnits.map((i:any)=>i.manufacturer||''))).sort((a,b)=>a.localeCompare(b)).map(factory=><label key={factory}><input type="checkbox" checked={factorySelection.includes(factory)} onChange={e=>onFiltersChange({...filters,manufacturerFilter:'all',factories:e.target.checked?[...factorySelection,factory]:factorySelection.filter(f=>f!==factory)})}/>{factory||'Not entered'}</label>)}</div></details><label>{board?'Sort by':'Within each stage'}<select value={sort} onChange={e=>setSort(e.target.value)}>{board&&<option value="manual">Saved order</option>}<option value="itemnumber">Item number</option><option value="itemnumber:desc">Item number: high to low</option>{!quoting&&<><option value="expected_receiving_date">Receiving date: earliest first</option><option value="expected_receiving_date:desc">Receiving date: latest first</option></>}<option value="name">Category</option><option value="manufacturer">Manufacturer</option><option value="model">Model number</option><option value="quantity">Quantity</option><option value="stage">Status</option></select></label><label>Install accounted for?<select value={installFilter} onChange={e=>onFiltersChange({...filters,installFilter:e.target.value})}><option value="all">All items</option><option value="yes">Yes</option><option value="no">No</option>{installQuotes.length>0&&<optgroup label="Installation quotes">{installQuotes.map(quote=><option key={quote.id} value={quote.id}>{quote.name}</option>)}</optgroup>}</select></label><label>Work queue<select value={work} onChange={e=>setWork(e.target.value)}><option value="all">All items</option><option value="open">Open / not installed</option><option value="attention">Needs attention</option><option value="drawings">Shop drawings needed</option><option value="noPO">Missing {numberLabel.toLowerCase()}</option><option value="overdue">Overdue items / to-dos</option><option value="missingPricing">Missing pricing</option><option value="awaitingDrawings">Drawings awaiting approval</option></select></label><label>Status<select value={stageFilter} onChange={e=>setStageFilter(e.target.value)}><option value="all">All statuses</option>{statuses.map((s:any)=><option key={s.name}>{s.name}</option>)}</select></label><button onClick={()=>{onFiltersChange({...filters,work:'all',stageFilter:'all',manufacturerFilter:'all',factories:[],installFilter:'all',[board?'sort':'listSort']:board?'manual':'itemnumber'});}}>Reset filters</button><small>{units.length} matching items</small></div>
  {selectedIDs.length>0&&<BulkActions key={selectedIDs.slice().sort().join('|')} entries={entries} parent={parent} hiddenCount={selectionForVisible(selectedIDs,units).hidden.length} visibleIDs={selectionForVisible(selectedIDs,units).visible} keepVisible={()=>setSelectedIDs(selectionForVisible(selectedIDs,units).visible)} quoting={quoting} ids={selectedIDs} statuses={statuses} save={save} busy={busy} clear={()=>setSelectedIDs([])}/>}
  {!board&&<div className="table-view-tools">

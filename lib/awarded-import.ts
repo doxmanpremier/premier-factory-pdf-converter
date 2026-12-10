@@ -28,7 +28,12 @@ export function parseAwardedRows(grid:unknown[][]){
     if(partSell!==null){sell+=partSell;hasSell=true;}
     const f=get(cells,'netfreight'),i=get(cells,'netinstall');if(f){freight+=money(f,'Net Freight');hasFreight=true;}if(i){install+=money(i,'Net Install');hasInstall=true;}
     const details=[spec,...['spreadsheetnotes','special'].map(k=>get(cells,k)).filter(Boolean)].filter(Boolean).join('\n');
-    if(index===0){if(details)notes.push('Specification:\n'+details);}else{
+    if(index===0){
+     if(spec)notes.push('Specification:\n'+spec);
+     const spreadsheetNotes=get(cells,'spreadsheetnotes'),special=get(cells,'special');
+     if(spreadsheetNotes)notes.push('Spreadsheet notes:\n'+spreadsheetNotes);
+     if(special)notes.push('Special:\n'+special);
+    }else{
      const label=[q===null?'':`Qty ${q}`,mfr,model].filter(Boolean).join(' · ');
      notes.push(`Accessory / option${label?' ('+label+')':''}: ${details||'No description provided'}${partSell===null?'':`\nIncluded line sell: $${(partSell/100).toFixed(2)}`}`);
     }

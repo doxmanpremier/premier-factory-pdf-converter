@@ -6,6 +6,7 @@ import './item-photos.css';
 
 type Photo={id:string,name:string};
 type Props<T extends Photo>={
+ title?:string;
  photos:T[];
  filtered:boolean;
  busy:boolean;
@@ -78,7 +79,7 @@ function CameraPreview({onCapture,onClose}:{onCapture:(file:File)=>void;onClose:
  </div>;
 }
 
-export default function ItemPhotos<T extends Photo>({photos,filtered,busy,save,controls}:Props<T>){
+export default function ItemPhotos<T extends Photo>({title='Photos',photos,filtered,busy,save,controls}:Props<T>){
  const [draft,setDraft]=useState<{source:File|Photo}|null>(null);
  const [label,setLabel]=useState('');
  const [ready,setReady]=useState(false);
@@ -200,7 +201,7 @@ export default function ItemPhotos<T extends Photo>({photos,filtered,busy,save,c
  }
 
  return <section className="project-document-card item-photos">
-  <h3>Photos</h3>
+  <h3>{title}</h3>
   <div className="photo-actions">
    <button type="button" disabled={busy||saving||showCamera} onClick={takePhoto}>Take photo</button>
    <button type="button" disabled={busy||saving} onClick={()=>{setShowCamera(false);gallery.current?.click();}}>Choose photo</button>

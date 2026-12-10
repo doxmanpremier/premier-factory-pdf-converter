@@ -443,8 +443,10 @@ export async function pmPost(req:Request,env:PMEnv){
  if(existing)return out({ok:true});
  const parent=String(form.get('parent')||'')||null;const kind=String(form.get('kind')||'folder');
  const itemPhoto=content==='item-document:photos';
- if(parent){const folder=await env.DB!.prepare("SELECT id,kind FROM entries WHERE id=? AND owner=? AND kind IN ('folder','item')").bind(parent,owner).first();if(!folder)return out({error:'Folder not found.'},404);if(itemPhoto&&folder.kind!=='item')return out({error:'Open an equipment item to add a photo.'},400);}
- if(itemPhoto&&(kind!=='file'||!name))return out({error:'Enter a photo label and choose an image.'},400);
+ const projectPhoto=content==='project-document:photos';
+ const photoUpload=itemPhoto||projectPhoto;
+ if(parent){const folder=await env.DB!.prepare("SELECT id,kind,parent FROM entries WHERE id=? AND owner=? AND kind IN ('folder','item')").bind(parent,owner).first();if(!folder)return out({error:'Folder not found.'},404);if(itemPhoto&&folder.kind!=='item')return out({error:'Open an equipment item to add a photo.'},400);if(projectPhoto&&(folder.kind!=='folder'||folder.parent))return out({error:'Open the project to add a project photo.'},400);}
+ if(photoUpload&&(kind!=='file'||!name))return out({error:'Enter a photo label and choose an image.'},400);
  if(!['folder','link','note','file','task','stage','item','status'].includes(kind))return out({error:'Invalid item type.'},400);
  if(!['folder','stage','status'].includes(kind)&&!parent)return out({error:'Open a project folder first.'},400);
  if(kind==='item'){
@@ -462,8 +464,8 @@ export async function pmPost(req:Request,env:PMEnv){
  if(kind==='file'||kind==='note'&&form.get('file') instanceof File){
   const file=form.get('file');if(!(file instanceof File))return out({error:'Choose a file.'},400);if(file.size>25*1024*1024)return out({error:'Files can be up to 25 MB. Use a Drive link for larger files.'},400);
   if(kind==='note'&&(!['image/png','image/jpeg','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024))return out({error:'Choose a PNG, JPEG or WebP screenshot up to 10 MB.'},400);
-  if(itemPhoto&&(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size))return out({error:'Choose a JPEG, PNG, or WebP photo.'},400);
-  if(kind==='file'&&!itemPhoto)title=file.name.slice(0,300);mime=file.type||'application/octet-stream';size=file.size;key=owner+'/'+id;await env.BUCKET!.put(key,file.stream(),{httpMetadata:{contentType:mime}});
+  if(photoUpload&&(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size))return out({error:'Choose a JPEG, PNG, or WebP photo.'},400);
+  if(kind==='file'&&!photoUpload)title=file.name.slice(0,300);mime=file.type||'application/octet-stream';size=file.size;key=owner+'/'+id;await env.BUCKET!.put(key,file.stream(),{httpMetadata:{contentType:mime}});
  }
  if(!title || (kind==='note'&&!content))return out({error:'Enter the required fields.'},400);
  if(kind==='note'&&!/^\d{4}-\d{2}-\d{2}$/.test(date))return out({error:'Choose a date.'},400);
