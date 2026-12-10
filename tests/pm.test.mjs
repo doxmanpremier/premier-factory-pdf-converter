@@ -74,6 +74,23 @@ test('project photos stay at the project level and preserve photo labels',async(
  }
  await post({id:job,action:'delete',delete_contents:'yes'});
 });
+test('moving a marked-up project photo keeps its label and original stored bytes',async()=>{
+ const job='photo-move-job', other='photo-move-other';
+ for(const id of [job,other])await post({id,kind:'folder',name:'Move photo fixture'});
+ for(const [id,parent] of [['photo-move-item',job],['photo-move-wrong-item',other]])await post({id,parent,kind:'item',name:'Equipment',itemnumber:'1'});
+ const photo={id:'marked-project-photo',parent:job,kind:'file',content:'project-document:photos',name:'Loading dock (marked up)',file:new File(['markup bytes'],'photo.jpg',{type:'image/jpeg'})};
+ assert.equal((await post(photo)).status,200);
+ const read=()=>database.prepare('SELECT parent,content,name,key FROM entries WHERE id=?').get(photo.id);
+ const before=read();
+ const move={id:photo.id,action:'moveProjectPhoto'};
+ for(const invalid of [job,'photo-move-wrong-item'])assert.equal((await post({...move,parent:invalid})).status,400);
+ assert.deepEqual(read(),before);
+ assert.equal((await post({...move,parent:'photo-move-item'})).status,200);
+ assert.deepEqual({...read()},{...before,parent:'photo-move-item',content:'item-document:photos'});
+ const response=await API.pmFile(new Request('https://combined.test/api/pm/file?id='+photo.id),env);
+ assert.equal(await response.text(),'markup bytes');
+ for(const id of [job,other])await post({id,action:'delete',delete_contents:'yes'});
+});
 test('renamed PDFs download with PDF type and extension while retaining original bytes',async()=>{
  await post({id:'download-job',kind:'folder',name:'Download fixture'});
  const payload='%PDF-1.7\noriginal quote bytes';

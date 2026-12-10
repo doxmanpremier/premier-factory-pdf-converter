@@ -265,6 +265,16 @@ export async function pmPost(req:Request,env:PMEnv){
   }
   if(statements.length)await env.DB.batch(statements);return out({ok:true,count:targets.length});
  }
+ if(action==='moveProjectPhoto'){
+  if(existing?.kind!=='file'||existing.content!=='project-document:photos')return out({error:'Choose a photo from Project Photos.'},400);
+  const destination=String(form.get('parent')||'');
+  const moved=await env.DB.prepare(`UPDATE entries SET parent=?,content='item-document:photos',order_position=NULL
+   WHERE id=? AND owner=? AND parent=? AND kind='file' AND content='project-document:photos'
+   AND EXISTS (SELECT 1 FROM entries target WHERE target.id=? AND target.owner=? AND target.parent=? AND target.kind='item')
+   RETURNING id`).bind(destination,id,owner,existing.parent,destination,owner,existing.parent).first();
+  if(!moved)return out({error:'Choose an equipment item in the same project.'},400);
+  return out({ok:true});
+ }
  if(action==='move'){
   if(!existing||existing.kind==='stage'||(existing.kind==='folder'&&!existing.parent))return out({error:'This item cannot be moved here.'},400);
   const parent=String(form.get('parent')||'');

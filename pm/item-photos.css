@@ -62,3 +62,21 @@
   border-radius: .4rem;
   background: #eef1f5;
 }
+
+.photo-move {
+  width: 100%;
+}
+
+.photo-move summary {
+  cursor: pointer;
+}
+
+.photo-move form,
+.photo-move label {
+  display: grid;
+  gap: .35rem;
+}
+
+.photo-move form { margin-top: .35rem; }
+.photo-move select { width: 100%; min-width: 0; }
+.photo-move button { justify-self: start; }
