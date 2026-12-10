@@ -122,3 +122,69 @@
 .equipment-table .item-note-row .next-action {
   padding: 4px 0;
 }
+
+.equipment-view-name { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+
+.equipment-columns p { margin:6px 0; }
+.equipment-columns ul { list-style:none; padding:0; margin:0; max-height:300px; overflow:auto; }
+.equipment-columns li { display:grid; grid-template-columns:minmax(180px,1fr) auto auto; align-items:center; gap:4px; }
+.equipment-columns li button { padding:4px; min-height:25px; }
+
+.item-table .my-net-pair { min-width: 284px; }
+
+.item-table .unit-net-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(110px, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.item-table .unit-net-row > label,
+.item-table .unit-net-result,
+.item-table .my-net-pair .unit-net-discount-editor {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.item-table .my-net-pair.inline-price input[type=number],
+.equipment-table .status-row .my-net-pair.inline-price input[type=number],
+.item-table .unit-net-result > strong {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  box-sizing: border-box;
+  color: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.item-table .my-net-pair.inline-price input::placeholder {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.item-table .unit-net-row button { padding: 2px 5px; font-size: 13px; }
+.item-table .unit-net-row button[aria-pressed=true] { outline: 2px solid currentColor; outline-offset: -2px; }
+.item-table .my-net-pair .unit-net-discount-editor { margin-top: 4px; }
+.item-table .my-net-pair .unit-net-discount-editor input[type=number] { width: 86px; }
+
+.equipment-zoom {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.equipment-zoom button {
+  min-width: 32px;
+  min-height: 28px;
+  padding: 2px 6px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
