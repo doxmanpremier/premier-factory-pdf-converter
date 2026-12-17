@@ -154,3 +154,19 @@ test('project summary combines equipment markup and install sell once',()=>{
  assert.equal(api.equipmentSummary(t).landed,17695521);
 });
 
+
+test('quote dates follow coverage without overwriting individual install dates',()=>{
+ const a={id:'a',install_date:'2027-01-10'},b={id:'b'},c={id:'c'};
+ const quote={name:'Phase one',plan:{date:'2027-01-20'},coveredIds:['a','b']};
+ const other={name:'Phase two',plan:{date:'2027-02-01'},coveredIds:['c']};
+ const schedule=api.installationSchedule([quote,other]);
+ assert.equal(schedule(a).date,'2027-01-20');
+ assert.equal(schedule(b).date,'2027-01-20');
+ assert.equal(schedule(c).date,'2027-02-01');
+ assert.equal(schedule(a).quote,quote.name);
+ assert.equal(api.installationSchedule([{...quote,plan:{date:'2027-03-01'}}])(a).date,'2027-03-01');
+ assert.equal(api.installationSchedule([{...quote,coveredIds:['b']}])(a).date,a.install_date);
+ assert.equal(api.installationSchedule([{...quote,plan:{}}])(a).date,a.install_date);
+ assert.equal(api.installationSchedule([])(b).date,undefined);
+ assert.equal(api.installationSchedule([])(a).date,'2027-01-10');
+});

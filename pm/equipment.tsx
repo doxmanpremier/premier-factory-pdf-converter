@@ -7,7 +7,7 @@ import QuickAdd from './quick-add';
 import NextAction from './next-action';
 import InlinePricing from './inline-pricing';
 import PricingTotals from './pricing-totals';
-import {factoryKey,factoryOptions,matchesFactories,pricingSnapshot,type SavedInstallQuote} from '../lib/pricing';
+import {factoryKey,factoryOptions,matchesFactories,pricingSnapshot,installationSchedule,type SavedInstallQuote} from '../lib/pricing';
 import {itemPricing,itemNetTotals,dollars} from '../lib/pricing';
 import {sortListEquipment,sortEquipment} from '../lib/board-order';
 import EquipmentImport from './equipment-import';
@@ -39,6 +39,7 @@ export default function Equipment({installation,entries,parent,query,save,busy,o
  function selectPO(po:string,field=numberField){setSelectedIDs(entries.filter((i:any)=>i.kind==='item'&&i.parent===parent&&i[field]===po).map((i:any)=>i.id));}
  const {work,stageFilter,manufacturerFilter}=filters;const sort=board?(filters.sort||'manual'):(filters.listSort||'itemnumber');const setWork=(work:string)=>onFiltersChange({...filters,work}),setStageFilter=(stageFilter:string)=>onFiltersChange({...filters,stageFilter}),setManufacturerFilter=(manufacturerFilter:string)=>onFiltersChange({...filters,manufacturerFilter}),setSort=(sort:string)=>onFiltersChange({...filters,[board?'sort':'listSort']:sort});
  const installQuotes:SavedInstallQuote[]=installation?.quotes??[];
+ const schedule=useMemo(()=>installationSchedule(installQuotes),[installQuotes]);
  const selectedInstallQuote=installQuotes.find(quote=>quote.id===filters.installFilter);
  const installFilter=selectedInstallQuote?.id??(['yes','no'].includes(filters.installFilter)?filters.installFilter:'all');
  const selectedInstallItems=new Set(selectedInstallQuote?.coveredIds);
@@ -138,7 +139,7 @@ export default function Equipment({installation,entries,parent,query,save,busy,o
      status:[status(item).name],
      drawings:[item.shop_drawings==='yes'?'Yes':item.shop_drawings==='no'?'No':null],
      quote:[item.quote_number], po:[item[numberField]], shipping:[shipping[item.shipping_destination]??null],
-     receiving:[item.expected_receiving_date], installdate:[item.install_date],
+     receiving:[item.expected_receiving_date], installdate:[schedule(item).date??null],
      unitnet:[money(item.unit_cost_cents),money(item.post_award_cost_cents)], totalnet:[money(net.pre),money(net.post)],
      freight:[money(item.freight_cost_cents)], install:[money(item.install_cost_cents),item.install_mode==='percent'?item.install_percent:null],
      landedcost:[money(pricing.landedCost)], markup:[item.pricing_mode==='markup'?item.markup_percent:null],
@@ -212,7 +213,8 @@ export default function Equipment({installation,entries,parent,query,save,busy,o
   po:<td><input key={i.id+'-'+(i[numberField]||'')} aria-label={numberLabel+' for '+i.itemnumber} defaultValue={i[numberField]||''} placeholder={numberLabel} maxLength={100} disabled={busy} onBlur={e=>{if(e.target.value.trim()!==(i[numberField]||''))save({action:'metadata',id:i.id,[numberField]:e.target.value.trim()});}}/>{i[numberField]&&<button className="po-select" onClick={()=>selectPO(i[numberField])}>Select same {numberShort}</button>}</td>,
   shipping:<td><select aria-label={'Shipping to for '+i.itemnumber} value={i.shipping_destination||''} disabled={busy} onChange={e=>save({action:'metadata',id:i.id,shipping_destination:e.target.value})}><option value="">Not set</option><option value="warehouse">Warehouse</option><option value="job_site">Job site</option><option value="fabricator">Fabricator</option><option value="installer">Installer</option></select></td>,
   receiving:<td><input key={i.id+'-receiving-'+(i.expected_receiving_date||'')} className="receiving-date-field" type="date" aria-label={'Expected receiving date for '+i.itemnumber} defaultValue={i.expected_receiving_date||''} disabled={busy} onBlur={e=>{if(e.target.value!==(i.expected_receiving_date||''))save({action:'metadata',id:i.id,expected_receiving_date:e.target.value});}}/></td>,
-  installdate:<td><input key={i.id+'-install-date-'+(i.install_date||'')} className="install-date-field" type="date" aria-label={'Install date for '+i.itemnumber} defaultValue={i.install_date||''} disabled={busy} onBlur={e=>{if(e.target.value!==(i.install_date||''))save({action:'metadata',id:i.id,install_date:e.target.value});}}/></td>,
+  installdate:<td>{schedule(i).quote?<><input type="date" className="install-date-field" readOnly aria-label={'Install date for '+i.itemnumber+' from '+schedule(i).quote} value={schedule(i).date||''}/>
+   <small className="install-coverage">From {schedule(i).quote} · Edit in Install</small></>:<input key={i.id+'-install-date-'+(i.install_date||'')} className="install-date-field" type="date" aria-label={'Install date for '+i.itemnumber} defaultValue={i.install_date||''} disabled={busy} onBlur={e=>{if(e.target.value!==(i.install_date||''))save({action:'metadata',id:i.id,install_date:e.target.value});}}/>}</td>,
   actions:<td>{controls(i)}</td>,
   profit:<td className="price-cell"><strong>{priceMap.get(i.id)!.profit===null?'-':dollars(priceMap.get(i.id)!.profit!)}</strong></td>,
   };

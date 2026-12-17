@@ -143,3 +143,16 @@ export function equipmentSummary(t:ReturnType<typeof pricingTotals>, quote?:Pick
  const profit=sell-landed;
  return {landed,sell,profit,margin:sell>0?profit/sell*100:null};
 }
+
+// Resolve at display/export time so removing coverage restores the item's own date.
+export function installationSchedule(quotes:SavedInstallQuote[]){
+ const dates=new Map<string,{date:string;name:string}>();
+ for(const quote of quotes){
+  const date=quote.plan?.date;
+  if(date)for(const id of quote.coveredIds)dates.set(id,{date,name:quote.name});
+ }
+ return (item:{id:string;install_date?:string|null})=>{
+  const source=dates.get(item.id);
+  return {date:source?.date??item.install_date,quote:source?.name};
+ };
+}
