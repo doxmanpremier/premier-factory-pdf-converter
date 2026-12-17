@@ -193,7 +193,7 @@ test("Halton keeps categories separate and carries multiline specifications acro
   ];
   const rows = context.extractHaltonRows([firstPage, secondPage], { quoteNumber: "31066", revision: "6.23.26" });
   assert.deepEqual(plain(rows.map(({ item, category, spec, price, model }) => ({ item, category, spec, price, model }))), [
-    { item: "2.30L/M/R", category: "Capture-Jet Hood", spec: "Hood Qty: 3 Hood Width (In): 72", price: "26241.67", model: "Q#31066 Rev6.23.26 Item#2.30L/M/R" },
+    { item: "2.30L/M/R", category: "Capture-Jet Hood", spec: "Hood Qty: 3\nHood Width (In): 72", price: "26241.67", model: "Q#31066 Rev6.23.26 Item#2.30L/M/R" },
     { item: "FSS", category: "Ansul R-102 Fire System", spec: "", price: "20275.00", model: "Q#31066 Rev6.23.26 Item#FSS" },
   ]);
 });
@@ -271,13 +271,13 @@ test("Cline's keeps full descriptions, simplifies categories, and exports one fr
     "SUBTOTAL 6,130.00",
   ], { quoteNumber: "1276", revision: "" });
   assert.deepEqual(plain(rows.map(({ item, category, spec, price, model }) => ({ item, category, spec, price, model }))), [
-    { item: "15", category: "Mobile Work Table", spec: "Mobile work table 5' with drawer", price: "2035.00", model: "Q#1276ITEM15" },
+    { item: "15", category: "Mobile Work Table", spec: "Mobile work table 5' with\ndrawer", price: "2035.00", model: "Q#1276ITEM15" },
     { item: "20", category: "S/S Wall Cap", spec: "S/S Wall Cap 12'", price: "660.00", model: "Q#1276ITEM20" },
     { item: "", category: "Freight", spec: "Estimated freight to job site", price: "1400.00", model: "Q#1276FREIGHT" },
   ]);
 });
 
-test("Cline's coordinate parser keeps every unit price and joins wrapped descriptions into one line", () => {
+test("Cline's coordinate parser keeps every unit price and keeps wrapped descriptions on separate lines", () => {
   const pages=[[
     pdfItem(107,700,"ACTIVITY"),pdfItem(222,700,"DESCRIPTION"),pdfItem(422,700,"QTY"),pdfItem(475,700,"RATE"),pdfItem(523,700,"AMOUNT"),
     pdfItem(107,680,"Equipment"),pdfItem(222,680,"Item15 Mobile work table 5' with"),pdfItem(435,680,"2"),pdfItem(459,680,"2,035.00"),pdfItem(523,680,"4,070.00"),
@@ -287,7 +287,7 @@ test("Cline's coordinate parser keeps every unit price and joins wrapped descrip
   ]];
   const rows=context.extractClinesRows(pages,{quoteNumber:"1276",revision:""});
   assert.deepEqual(plain(rows.map(({item,spec,qty,price})=>({item,spec,qty,price}))),[
-    {item:"15",spec:"Mobile work table 5' with drawer",qty:"2",price:"2035.00"},
+    {item:"15",spec:"Mobile work table 5' with\ndrawer",qty:"2",price:"2035.00"},
     {item:"20",spec:"S/S Wall Cap 12'",qty:"1",price:"660.00"},
   ]);
 });
@@ -354,7 +354,7 @@ test("LTI keeps the title as category and all following lines as the full specif
     "Total $96,269.00",
   ], { quoteNumber: "56033", revision: "" });
   assert.deepEqual(plain(rows.map(({ item, category, spec, price, model }) => ({ item, category, spec, price, model }))), [
-    { item: "401", category: "Selectline (SLTE-4852-HC) Serving Counter", spec: "T-shaped, Approx. 541\" x 88\" x 34\" High Top - 14 ga. Stainless Steel", price: "96269.00", model: "Q#56033 Item 401" },
+    { item: "401", category: "Selectline (SLTE-4852-HC) Serving Counter", spec: "T-shaped, Approx. 541\" x 88\" x 34\" High\nTop - 14 ga. Stainless Steel", price: "96269.00", model: "Q#56033 Item 401" },
     { item: "401A.1", category: "Load Center", spec: "Included with Item #401", price: "", model: "Q#56033 Item 401A.1" },
   ]);
 });
@@ -382,7 +382,7 @@ test("LTI joins a wrapped bold category and never treats bold prices as category
     {
       item:"431",
       category:"Specline (SPC-TA-LP-20-05-84) Tempest-Air Cold Food Counter",
-      spec:"Approx. 84-3/8 x 32 x 36 High 14 Ga. Stainless Steel Top",
+      spec:"Approx. 84-3/8 x 32 x 36 High\n14 Ga. Stainless Steel Top",
       price:"20126.00",
     },
   ]);
@@ -438,7 +438,7 @@ test("LTI retains comma-separated combined items once with their price and speci
       {item:"407.2",qty:"1",category:"DI-QSP454-DW-20-01-H",price:"7874.00"},
     ]);
     assert.equal(rows[0].spec,"Approx 48 inches wide");
-    assert.equal(rows[1].spec,"Approx 108 inches wide 14 Ga. Stainless Steel Top");
+    assert.equal(rows[1].spec,"Approx 108 inches wide\n14 Ga. Stainless Steel Top");
     assert.equal(rows[1].model,"Q#59881 Item 407,407.1");
     assert.equal(context.buildExportRow(rows[1])[1],"407,407.1");
     assert.equal(rows.reduce((sum,row)=>sum+Number(row.price)*Number(row.qty),0),22857);
@@ -495,4 +495,11 @@ test("all factories export unit prices while retaining actual quantities after r
  context.editableRows=()=>reopened;
  assert.deepEqual(plain(context.categoryData()),rows.map(()=>["Equipment",125.5]));
  assert.deepEqual(plain(reopened.map(r=>r.qty)),["3","3","3","3"]);
+});
+
+test("LTI quote numbers exclude dates below or beside the number", () => {
+  for (const lines of [["Quote 60165","2026-12-15"],["Quote 60165 2026-12-15"],["Quote 60165","12/15/2026"]]) {
+    assert.equal(context.extractQuoteMetadata(lines,"lti").quoteNumber,"60165");
+  }
+  assert.equal(context.extractQuoteMetadata([],"lti","Q60165-0 Detailed.pdf").quoteNumber,"60165");
 });

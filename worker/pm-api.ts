@@ -1,3 +1,4 @@
+import {readPlan} from '../lib/install-plan';
 
 import {moneyCents,pricingSnapshot,pricingFields,markedUpCents,landedSell,markupNeedsRecalculation,installationCost,discountedPostAward,pricingAfterQuantity} from '../lib/pricing';
 import transfer from './pm-transfer.json';
@@ -14,6 +15,7 @@ export async function initializePM(env:PMEnv){
  await env.DB.batch(statements);
 }
 function validShipping(destination:string,date:string){if(!['','warehouse','job_site','fabricator','installer'].includes(destination))return false;if(!date)return true;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return false;const parsed=new Date(date+'T00:00:00Z');return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===date;}
+const photoSections=['item-document:photos','item-document:data-plate','project-document:photos'];
 const out=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 export async function pmGet(req:Request,env:PMEnv){
  const owner='premier-workspace'; if(!owner)return out({error:'Please sign in to open your projects.'},401);
@@ -52,7 +54,9 @@ export async function pmPost(req:Request,env:PMEnv){
    }
    const notCarried=(name:string)=>String(name||'').replace(/^\s*\d+\s*[).:\-]*\s*/,'').trim().toLowerCase().replace(/[\s_-]+/g,' ')==='not carried';
    if(category==='awarded'&&(existing.job_category||'quoting')==='quoting'&&(notCarried(item.stage)||notCarried(original?.content||''))){
-    statements.push(env.DB.prepare("UPDATE entries SET kind='archived_item' WHERE id=? AND owner=? AND kind='item'").bind(item.id,owner));continue;
+    const tree="WITH RECURSIVE removed(id) AS (SELECT id FROM entries WHERE id=? AND owner=? UNION SELECT e.id FROM entries e JOIN removed r ON e.parent=r.id WHERE e.owner=?)";
+    const files=await env.DB.prepare(tree+" SELECT key FROM entries WHERE id IN (SELECT id FROM removed) AND owner=? AND key IS NOT NULL").bind(item.id,owner,owner,owner).all<any>();for(const file of files.results)removedFileKeys.add(file.key);
+    statements.push(env.DB.prepare(tree+" DELETE FROM entries WHERE id IN (SELECT id FROM removed) AND owner=?").bind(item.id,owner,owner,owner));continue;
    }
    const mapped=awarded||next.find(s=>s.name===item.stage)||next.find(s=>(s.content||s.name)===(original?.content||original?.name||item.stage))||next[0];statements.push(env.DB.prepare('UPDATE entries SET stage=? WHERE id=? AND owner=?').bind(mapped.name,item.id,owner));}return statements;
  }
@@ -94,6 +98,13 @@ export async function pmPost(req:Request,env:PMEnv){
   const content=String(form.get('content')||'').replace(/\r\n?/g,'\n').trim();if(!content||content.length>20000)return out({error:'Imported specifications must contain 1 to 20,000 characters.'},400);
   await env.DB.prepare("INSERT INTO entries (id,owner,parent,kind,name,content,date,created) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content WHERE entries.owner=? AND entries.parent=? AND entries.kind='note'").bind('awarded-import-details:'+id,owner,id,'note','Imported specification & accessories',content,new Date().toISOString().slice(0,10),new Date().toISOString(),owner,id).run();return out({ok:true});
  }
+ if(action==='saveInstallPlan'){
+  if(!existing||existing.kind!=='folder'||existing.parent)return out({error:'Open a project to edit installation details.'},400);
+  let plan;
+  try{plan=readPlan(String(form.get('content')||''))}catch{return out({error:'Check the installation date and contact details.'},400)}
+  await env.DB.prepare("INSERT INTO entries (id,owner,parent,kind,name,content,created) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content WHERE entries.owner=? AND entries.parent=? AND entries.kind='project_text'").bind('install-plan:'+id,owner,id,'project_text','Installation details',JSON.stringify(plan),new Date().toISOString(),owner,id).run();
+  return out({ok:true});
+ }
  if(action==='projectQuoteText'){
   if(!existing||existing.kind!=='folder'||existing.parent)return out({error:'Open a project to save AQ File text.'},400);
   const content=String(form.get('content')||'').replace(/\r\n?/g,'\n');if(content.length>20000)return out({error:'AQ File text can be up to 20,000 characters.'},400);
@@ -125,6 +136,8 @@ export async function pmPost(req:Request,env:PMEnv){
   const itemCosts=new Map(results.map(item=>[item.id,item.install_cost_cents]));
   if(coveredIds.some(itemId=>!itemCosts.has(itemId)))return out({error:'A selected item is outside this project. Refresh and review coverage.'},409);
   if(coveredIds.some(itemId=>(itemCosts.get(itemId)??0)>0))return out({error:'Remove the itemized install cost from covered items before saving the quote.'},400);
+  let plan;
+  try{if(form.has('plan'))plan=readPlan(String(form.get('plan')))}catch{return out({error:'Check the installation details.'},400)}
   const selection=JSON.stringify(coveredIds);
   const quoteEntry=await env.DB.prepare(`INSERT INTO entries (id,owner,parent,kind,name,content,created)
    SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (
@@ -134,7 +147,7 @@ export async function pmPost(req:Request,env:PMEnv){
    )
    ON CONFLICT(id) DO UPDATE SET name=excluded.name,content=excluded.content
    WHERE entries.owner=excluded.owner AND entries.parent=excluded.parent AND entries.kind=excluded.kind
-   RETURNING *`).bind(quoteId,owner,id,'project_install',name,JSON.stringify({cost,sell,coveredIds}),new Date().toISOString(),id,owner,quoteId,selection).first();
+   RETURNING *`).bind(quoteId,owner,id,'project_install',name,JSON.stringify({cost,sell,coveredIds,plan}),new Date().toISOString(),id,owner,quoteId,selection).first();
   if(!quoteEntry)return out({error:'One or more selected items are already on another installation quote. Refresh and review the coverage.'},409);
   return out({ok:true,quoteId,quoteEntry});
  }
@@ -162,6 +175,12 @@ export async function pmPost(req:Request,env:PMEnv){
   let root=await env.DB.prepare("SELECT * FROM entries WHERE id=? AND owner=? AND kind='folder'").bind(parent,owner).first<any>();let depth=0;while(root?.parent&&depth++<100)root=await env.DB.prepare('SELECT * FROM entries WHERE id=? AND owner=?').bind(root.parent,owner).first<any>();if(!root||root.parent)return out({error:'Project not found.'},400);
   const group=root.job_category||'quoting';const stages=await env.DB.prepare("SELECT * FROM entries WHERE owner=? AND stage_scope=? AND kind IN ('status','status_removed')").bind(owner,group).all<any>();if(!statusesFor(stages.results,group).some(s=>s.name===stage))return out({error:'Choose an active stage for this job.'},400);
   await env.DB.batch([env.DB.prepare('UPDATE entries SET stage=? WHERE id=? AND owner=? AND parent=?').bind(stage,id,owner,parent),...statusEvents(id,existing.stage,stage),...ids.map((itemID,index)=>env.DB.prepare('UPDATE entries SET order_position=? WHERE id=? AND owner=? AND parent=?').bind(index,itemID,owner,parent))]);return out({ok:true});
+ }
+ if(action==='fileSharedQuotes'){
+  const parent=String(form.get('parent')||''),ids=JSON.parse(String(form.get('ids')||'[]'));
+  if(!parent||existing?.kind!=='file'||existing.content!=='item-document:quote'||!existing.key?.includes('/shared/')||!Array.isArray(ids)||!ids.length||ids.length>500||ids.some(i=>typeof i!=='string'))return out({error:'Refresh the shared quote.'},400);
+  const result=await env.DB.prepare("UPDATE entries SET content='item-document:quote',order_position=NULL WHERE owner=? AND kind='file' AND key=? AND name=? AND COALESCE(content,'')='' AND id IN (SELECT value FROM json_each(?)) AND parent IN (SELECT id FROM entries WHERE owner=? AND kind='item' AND parent=?) AND EXISTS (SELECT 1 FROM entries WHERE id=? AND owner=? AND kind='item' AND parent=?)").bind(owner,existing.key,existing.name,JSON.stringify(ids),owner,parent,existing.parent,owner,parent).run();
+  return out({ok:true,count:result.meta?.changes});
  }
  if(action==='reorderDocuments'){
   const parent=String(form.get('parent')||''),section=String(form.get('document_section')||'');
@@ -266,19 +285,27 @@ export async function pmPost(req:Request,env:PMEnv){
   if(statements.length)await env.DB.batch(statements);return out({ok:true,count:targets.length});
  }
  if(action==='moveProjectPhoto'){
-  if(existing?.kind!=='file'||existing.content!=='project-document:photos')return out({error:'Choose a photo from Project Photos.'},400);
+  const fromProject=existing?.content==='project-document:photos';
+  if(existing?.kind!=='file'||(!fromProject&&existing.content!=='item-document:photos'))return out({error:'Choose a project or equipment photo.'},400);
+  const source=await env.DB.prepare('SELECT parent,kind FROM entries WHERE id=? AND owner=?').bind(existing.parent,owner).first<{parent:string|null,kind:string}>();
+  const project=fromProject?(source?.kind==='folder'&&!source.parent?existing.parent:null):source?.kind==='item'?source.parent:null;
   const destination=String(form.get('parent')||'');
-  const moved=await env.DB.prepare(`UPDATE entries SET parent=?,content='item-document:photos',order_position=NULL
-   WHERE id=? AND owner=? AND parent=? AND kind='file' AND content='project-document:photos'
-   AND EXISTS (SELECT 1 FROM entries target WHERE target.id=? AND target.owner=? AND target.parent=? AND target.kind='item')
-   RETURNING id`).bind(destination,id,owner,existing.parent,destination,owner,existing.parent).first();
-  if(!moved)return out({error:'Choose an equipment item in the same project.'},400);
+  if(!project||destination===existing.parent)return out({error:'Choose another location in the same project.'},400);
+  const section=destination===project?'project-document:photos':'item-document:photos';
+  const moved=await env.DB.prepare(`UPDATE entries SET parent=?,content=?,order_position=NULL
+   WHERE id=? AND owner=? AND parent=? AND kind='file' AND content=?
+   AND EXISTS (SELECT 1 FROM entries job WHERE job.id=? AND job.owner=? AND job.kind='folder' AND job.parent IS NULL)
+   AND EXISTS (SELECT 1 FROM entries target WHERE target.id=? AND target.owner=?
+    AND (target.id=? OR (target.parent=? AND target.kind='item')))
+   RETURNING id`).bind(destination,section,id,owner,existing.parent,existing.content,project,owner,destination,owner,project,project).first();
+  if(!moved)return out({error:'Choose Project Photos or an equipment item in the same project.'},400);
   return out({ok:true});
  }
  if(action==='move'){
   if(!existing||existing.kind==='stage'||(existing.kind==='folder'&&!existing.parent))return out({error:'This item cannot be moved here.'},400);
   const parent=String(form.get('parent')||'');
   let target=await env.DB!.prepare("SELECT * FROM entries WHERE id=? AND owner=? AND kind IN ('folder','item')").bind(parent,owner).first<any>();if(!target)return out({error:'Folder not found.'},404);
+  if(existing.kind==='data_plate'||photoSections.includes(existing.content||''))return out({error:'Use the photo gallery to move photos.'},400);
   let guard=0;while(target){if(target.id===id)return out({error:'A folder cannot be moved inside itself.'},400);if(!target.parent)break;target=await env.DB!.prepare('SELECT * FROM entries WHERE id=? AND owner=?').bind(target.parent,owner).first<any>();if(++guard>100)return out({error:'Folder tree too deep.'},400);}
   await env.DB!.prepare('UPDATE entries SET parent=? WHERE id=? AND owner=?').bind(parent,id,owner).run();return out({ok:true});
  }
@@ -426,6 +453,13 @@ export async function pmPost(req:Request,env:PMEnv){
   await env.DB!.prepare('DELETE FROM entries WHERE id=? AND owner=?').bind(id,owner).run();return out({ok:true});
  }
  const category=String(form.get('job_category')||existing?.job_category||'quoting');if(!['quoting','awarded','completed'].includes(category))return out({error:'Invalid job section.'},400);
+ if(action==='edit'&&form.has('import_match')){
+  if(existing?.kind!=='item'||existing.parent!==form.get('parent')||existing.itemnumber!==form.get('import_match'))return out({error:'Item changed. Refresh and review the import.'},409);
+  for(const key of ['name','manufacturer','model','quantity','quote_number','po_number','shipping_destination','expected_receiving_date','shop_drawings']){
+   if(!String(form.get(key)??'').trim())form.set(key,String(existing[key]??''));
+  }
+  for(const key of ['itemnumber','content','color','date'])form.set(key,String(existing[key]??''));
+ }
  const rawQuantity=String(form.get('quantity')||'').trim();const quantity=rawQuantity===''?null:Number(rawQuantity);
  if(quantity!==null&&(!Number.isFinite(quantity)||quantity<0))return out({error:'Quantity must be a nonnegative number.'},400);
  const shipping=form.has('shipping_destination')?String(form.get('shipping_destination')||''):existing?.shipping_destination||'';const receiving=form.has('expected_receiving_date')?String(form.get('expected_receiving_date')||''):existing?.expected_receiving_date||'';
@@ -440,6 +474,11 @@ export async function pmPost(req:Request,env:PMEnv){
  if(action==='edit'){
   if(!existing)return out({error:'Item not found.'},404);
   if(!name)return out({error:'Enter a name or note.'},400);
+  if(existing.kind==='data_plate'||!photoSections.includes(existing.content||'')&&photoSections.includes(content))return out({error:'Use the equipment photo and data plate controls.'},400);
+  if(existing.kind==='file'&&photoSections.includes(existing.content||'')){
+   await env.DB.prepare("UPDATE entries SET name=? WHERE id=? AND owner=? AND kind='file'").bind(name,id,owner).run();
+   return out({ok:true});
+  }
   if(existing.kind==='status'&&await env.DB.prepare("SELECT id FROM entries WHERE owner=? AND kind='status' AND lower(name)=lower(?) AND id!=? AND stage_scope IS ?").bind(owner,name,id,scope).first())return out({error:'A stage with this name already exists.'},409);
   if(existing.kind==='item'){
    if(!itemnumber)return out({error:'Enter an item number.'},400);
@@ -454,8 +493,9 @@ export async function pmPost(req:Request,env:PMEnv){
  const parent=String(form.get('parent')||'')||null;const kind=String(form.get('kind')||'folder');
  const itemPhoto=content==='item-document:photos';
  const projectPhoto=content==='project-document:photos';
+ const dataPlatePhoto=content==='item-document:data-plate';
  const photoUpload=itemPhoto||projectPhoto;
- if(parent){const folder=await env.DB!.prepare("SELECT id,kind,parent FROM entries WHERE id=? AND owner=? AND kind IN ('folder','item')").bind(parent,owner).first();if(!folder)return out({error:'Folder not found.'},404);if(itemPhoto&&folder.kind!=='item')return out({error:'Open an equipment item to add a photo.'},400);if(projectPhoto&&(folder.kind!=='folder'||folder.parent))return out({error:'Open the project to add a project photo.'},400);}
+ if(parent){const folder=await env.DB!.prepare("SELECT id,kind,parent FROM entries WHERE id=? AND owner=? AND kind IN ('folder','item')").bind(parent,owner).first();if(!folder)return out({error:'Folder not found.'},404);if((itemPhoto||dataPlatePhoto)&&folder.kind!=='item')return out({error:'Open an equipment item to add a photo.'},400);if(projectPhoto&&(folder.kind!=='folder'||folder.parent))return out({error:'Open the project to add a project photo.'},400);}
  if(photoUpload&&(kind!=='file'||!name))return out({error:'Enter a photo label and choose an image.'},400);
  if(!['folder','link','note','file','task','stage','item','status'].includes(kind))return out({error:'Invalid item type.'},400);
  if(!['folder','stage','status'].includes(kind)&&!parent)return out({error:'Open a project folder first.'},400);
@@ -463,19 +503,15 @@ export async function pmPost(req:Request,env:PMEnv){
   if(!itemnumber)return out({error:'Enter an item number.'},400);
  }
  if(kind==='status'&&await env.DB.prepare("SELECT id FROM entries WHERE owner=? AND kind='status' AND stage_scope IS ? AND (lower(name)=lower(?) OR (?!='' AND content=?))").bind(owner,scope,name,content,content).first())return out({error:'This stage already exists. Select it to edit it.'},409);
- if(content==='item-document:data-plate'){
-  const photo=form.get('file');
-  if(kind!=='file'||!parent||!await env.DB.prepare("SELECT id FROM entries WHERE id=? AND owner=? AND kind='item'").bind(parent,owner).first())return out({error:'Open an equipment item to add a data plate photo.'},400);
-  if(!(photo instanceof File)||!['image/png','image/jpeg','image/webp'].includes(photo.type)||!photo.size)return out({error:'Choose a JPG, PNG or WebP image.'},400);
- }
+ if(dataPlatePhoto&&kind!=='file')return out({error:'Choose an image file.'},400);
  let url=String(form.get('url')||'').trim();let key=null;let mime=null;let size=null;let title=name;
  if(kind==='link'){try{if(new URL(url).protocol!=='https:')throw 0;}catch{return out({error:'Enter a valid HTTPS document link.'},400);}}
  if(kind==='note'&&(!title||!content||!/^\d{4}-\d{2}-\d{2}$/.test(date)))return out({error:'Enter note text and a valid date.'},400);
  if(kind==='file'||kind==='note'&&form.get('file') instanceof File){
   const file=form.get('file');if(!(file instanceof File))return out({error:'Choose a file.'},400);if(file.size>25*1024*1024)return out({error:'Files can be up to 25 MB. Use a Drive link for larger files.'},400);
   if(kind==='note'&&(!['image/png','image/jpeg','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024))return out({error:'Choose a PNG, JPEG or WebP screenshot up to 10 MB.'},400);
-  if(photoUpload&&(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size))return out({error:'Choose a JPEG, PNG, or WebP photo.'},400);
-  if(kind==='file'&&!photoUpload)title=file.name.slice(0,300);mime=file.type||'application/octet-stream';size=file.size;key=owner+'/'+id;await env.BUCKET!.put(key,file.stream(),{httpMetadata:{contentType:mime}});
+  if((photoUpload||dataPlatePhoto)&&(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size))return out({error:'Choose a JPEG, PNG, or WebP photo.'},400);
+  if(kind==='file'&&!photoUpload)title=file.name.slice(0,300);mime=file.type||'application/octet-stream';size=file.size;key=owner+'/'+(itemPhoto||dataPlatePhoto?'equipment-photos/'+crypto.randomUUID():id);await env.BUCKET!.put(key,file.stream(),{httpMetadata:{contentType:mime}});
  }
  if(!title || (kind==='note'&&!content))return out({error:'Enter the required fields.'},400);
  if(kind==='note'&&!/^\d{4}-\d{2}-\d{2}$/.test(date))return out({error:'Choose a date.'},400);

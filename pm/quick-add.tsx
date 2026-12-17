@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import {factoryOptions} from '../lib/pricing';
 import {projectScope} from '../lib/stages';
 import {Plus} from 'lucide-react';
 
@@ -22,7 +23,7 @@ export default function QuickAdd({parent,statuses,entries,save,busy}:any){
   <label>Stage<select aria-label="New item stage" value={stage} disabled={busy} onChange={e=>field('stage',e.target.value)}>{statuses.map((s:any)=><option key={s.name}>{s.name}</option>)}</select></label>
   <button className="primary" disabled={busy}><Plus size={16}/>{busy?'Saving…':'Add item'}</button></div>
   <datalist id="quick-categories">{Array.from(new Set<string>(entries.filter((i:any)=>i.kind==='item').map((i:any)=>i.name))).map(v=><option key={v} value={v}/>)}</datalist>
-  <datalist id="quick-manufacturers">{Array.from(new Set<string>(entries.filter((i:any)=>i.kind==='item'&&i.manufacturer).map((i:any)=>i.manufacturer))).map(v=><option key={v} value={v}/>)}</datalist>
+  <datalist id="quick-manufacturers">{factoryOptions(entries.filter((i:any)=>i.kind==='item'&&i.manufacturer)).filter(Boolean).map(v=><option key={v} value={v}/>)}</datalist>
   {message&&<p role="status" className="quick-add-message">{message}</p>}
  </form>;
 }

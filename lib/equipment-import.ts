@@ -3,7 +3,7 @@ export type EquipmentRow={itemnumber:string,quantity?:number|null,name:string,ma
 export const equipmentImportColumns=[['Item number','itemnumber'],['Quantity','quantity'],['Category / Description','name'],['Manufacturer','manufacturer'],['Model number','model'],['Pre-award unit net','unit_cost_cents'],['Post-award unit net','post_award_cost_cents'],['Freight net','freight_cost_cents'],['Install net','install_cost_cents'],['Install %','install_percent'],['Markup %','markup_percent'],['Sell net','quoted_total_cents'],['Quote number','quote_number'],['PO number','po_number'],['Shipping to','shipping_destination'],['Expected receiving date','expected_receiving_date'],['Shop drawings needed','shop_drawings'],['Status','stage'],['Item ID','item_id']];
 const normalize=(s:any)=>String(s??'').toLowerCase().replace(/%/g,'percent').replace(/[^a-z0-9]/g,'');
 const aliases:Record<string,string>=Object.fromEntries(equipmentImportColumns.flatMap(([label,key])=>[[normalize(label),key],[normalize(key),key]]));
-Object.assign(aliases,{quote:'quote_number',quoteno:'quote_number',quoteid:'quote_number',netprice:'unit_cost_cents',unitnet:'unit_cost_cents',net:'unit_cost_cents',savedsellnet:'saved_sell_net',item:'itemnumber',itemno:'itemnumber',itemnum:'itemnumber',qty:'quantity',category:'name',description:'name',categorydescription:'name',factory:'manufacturer',model:'model',myunitnet:'unit_cost_cents',preawardnet:'unit_cost_cents',postawardnet:'post_award_cost_cents',freight:'freight_cost_cents',install:'install_cost_cents',markup:'markup_percent',shipping:'shipping_destination',receivingdate:'expected_receiving_date',stage:'stage'});
+Object.assign(aliases,{specificationsaccessories:'import_details',quote:'quote_number',quoteno:'quote_number',quoteid:'quote_number',netprice:'unit_cost_cents',unitnet:'unit_cost_cents',net:'unit_cost_cents',savedsellnet:'saved_sell_net',item:'itemnumber',itemno:'itemnumber',itemnum:'itemnumber',qty:'quantity',category:'name',description:'name',categorydescription:'name',factory:'manufacturer',model:'model',myunitnet:'unit_cost_cents',preawardnet:'unit_cost_cents',postawardnet:'post_award_cost_cents',freight:'freight_cost_cents',install:'install_cost_cents',markup:'markup_percent',shipping:'shipping_destination',receivingdate:'expected_receiving_date',stage:'stage'});
 export function parseEquipmentRows(grid:unknown[][],pricingOnly=false){
  const rows:EquipmentRow[]=[],errors:string[]=[];let header:Record<string,number>|null=null;
  const first=grid.findIndex(cells=>cells.some(c=>c!=null&&String(c).trim()!==''));
@@ -26,6 +26,11 @@ export function parseEquipmentRows(grid:unknown[][],pricingOnly=false){
    const shipping=get('shipping_destination');if(shipping){const value=normalize(shipping),dest=({warehouse:'warehouse',jobsite:'job_site',fabricator:'fabricator',installer:'installer'} as any)[value];if(!dest)throw Error('Shipping to must be Warehouse, Job site, Fabricator, or Installer.');row.shipping_destination=dest;}
    const date=get('expected_receiving_date');if(date){const us=date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);const iso=us?`${us[3]}-${us[1].padStart(2,'0')}-${us[2].padStart(2,'0')}`:date;const parsed=new Date(iso+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==iso)throw Error('Use YYYY-MM-DD for receiving date.');row.expected_receiving_date=iso;}
    const drawings=get('shop_drawings');if(drawings){if(!['yes','no'].includes(drawings.toLowerCase()))throw Error('Shop drawings needed must be Yes or No.');row.shop_drawings=drawings.toLowerCase();}
+   const details=get('import_details');
+   if(details){
+    if(details.length>20000)throw Error('Specifications and accessories exceed 20,000 characters.');
+    row.import_details=details;
+   }
    rows.push(row);
   }catch(e:any){errors.push(`Row ${index+1}: ${e.message}`);}
  });
@@ -41,7 +46,7 @@ export function matchEquipmentRows(rows:EquipmentRow[],entries:any[],parent:stri
  const items=entries.filter(i=>i.kind==='item'&&i.parent===parent).sort((a,b)=>(a.created||'').localeCompare(b.created||'')||a.id.localeCompare(b.id));
  const byID=new Map(items.map(i=>[i.id,i])),used=new Set<string>(),matched:any[]=Array(rows.length).fill(undefined),pending:number[]=[],counts=new Map<string,number>();
  for(const row of rows)if(row.item_id)counts.set(row.item_id,(counts.get(row.item_id)||0)+1);
- rows.forEach((row,index)=>{const exact=row.item_id&&counts.get(row.item_id)===1?byID.get(row.item_id):undefined;if(exact){matched[index]=exact;used.add(exact.id);}else pending.push(index);});
+ rows.forEach((row,index)=>{const exact=row.item_id&&counts.get(row.item_id)===1?byID.get(row.item_id):undefined;if(exact&&String(exact.itemnumber).trim().toLowerCase()===row.itemnumber.trim().toLowerCase()){matched[index]=exact;used.add(exact.id);}else pending.push(index);});
  const sameNumber=(item:any,row:EquipmentRow)=>String(item.itemnumber||'').trim().toLowerCase()===row.itemnumber.trim().toLowerCase();
  const specificity=(row:EquipmentRow)=>[row.name,row.manufacturer,row.model].filter(Boolean).length;
  for(const index of [...pending].sort((a,b)=>specificity(rows[b])-specificity(rows[a])||a-b)){
@@ -53,6 +58,15 @@ export function matchEquipmentRows(rows:EquipmentRow[],entries:any[],parent:stri
  return matched;
 }
 
+export function changedEquipmentFields(row:EquipmentRow,old:any){
+ const fields:Record<string,string|number>={};
+ for(const key of ['name','model','manufacturer','quantity','quote_number','po_number','shipping_destination','expected_receiving_date','shop_drawings']){
+  const value=row[key];
+  if(value==null||String(value).trim()===''||String(value)===String(old[key]??''))continue;
+  fields[key]=value;
+ }
+ return fields;
+}
 export function equipmentImportPricing(row:EquipmentRow,old:any={}){
  if(!row.pricing)return null;old=pricingAfterQuantity(old,row.quantity??old.quantity);const snapshot=pricingSnapshot(old),values:any=Object.fromEntries(pricingFields.map(field=>[field,snapshot[field]===null?'':(snapshot[field]/100).toFixed(2)]));
  Object.assign(values,row.pricing);delete values.markup_percent;delete values.install_percent;delete values.saved_sell_net;if(row.pricing.saved_sell_net!==undefined&&row.pricing.quoted_total_cents===undefined)values.quoted_total_cents=row.pricing.saved_sell_net;

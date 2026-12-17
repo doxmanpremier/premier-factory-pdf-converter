@@ -6,7 +6,8 @@ const pricingAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/p
 const scheduleAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/schedule.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:scheduleAPI});
 const stageAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/stages.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:stageAPI});const API={};const blobs=new Map();const env={DB,BUCKET:{put:async(key,stream)=>blobs.set(key,await new Response(stream).arrayBuffer()),get:async key=>blobs.has(key)?{body:blobs.get(key)}:null,delete:async key=>blobs.delete(key)}};const transfer=[{id:'test-project',parent:null,kind:'folder',name:'Test Project',content:'',created:'2026-10-13T12:00:00.000Z'},...Array.from({length:9},(_,index)=>({id:'test-item-'+index,parent:'test-project',kind:'item',name:'Test equipment '+(index+1),content:'',itemnumber:String(index+1),manufacturer:'Example manufacturer',model:'TEST-'+(index+1),quantity:1,stage:'Pending quote',created:'2026-10-13T12:00:00.000Z'})),{id:'test-status',parent:null,kind:'status',name:'Pending quote',content:'',color:'#bc6454',created:'2026-10-13T12:00:00.000Z'}];
 const documentAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/documents.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:documentAPI});
-vm.runInNewContext(ts.transpileModule(fs.readFileSync('worker/pm-api.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,{exports:API,require:n=>n==='../lib/documents'?documentAPI:n==='../lib/file-download'?downloadAPI:n==='../lib/stages'?stageAPI:n==='../lib/pricing'?pricingAPI:n==='../lib/schedule'?scheduleAPI:transfer,Response,Request,FormData,File,crypto,URL});
+const planAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/install-plan.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:planAPI});
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('worker/pm-api.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,{exports:API,require:n=>n==='../lib/install-plan'?planAPI:n==='../lib/documents'?documentAPI:n==='../lib/file-download'?downloadAPI:n==='../lib/stages'?stageAPI:n==='../lib/pricing'?pricingAPI:n==='../lib/schedule'?scheduleAPI:transfer,Response,Request,FormData,File,crypto,URL});
 const parent=transfer.find(r=>r.kind==='folder').id;const ids=transfer.filter(r=>r.kind==='item').slice(0,5).map(r=>r.id);
 test('bulk line deletion validates every target, removes descendants and preserves shared files',async()=>{
  for(const id of ['delete-job','other-delete-job'])await post({id,kind:'folder',name:'Deletion fixture'});
@@ -42,7 +43,7 @@ test('labeled photos stay on the equipment item and marked-up copies use their o
  assert.equal((await post({...photo,id:'item-photo',file:new File(['pdf'],'quote.pdf',{type:'application/pdf'})})).status,400);
  assert.equal((await post({...photo,id:'item-photo'})).status,200);
  assert.equal((await post({...photo,id:'item-photo-copy',name:'Delivered · marked up',file:marked})).status,200);
- assert.equal((await post({id:'item-photo',action:'edit',name:'Delivered · receiving dock',content})).status,200);
+ assert.equal((await post({id:'item-photo',action:'edit',name:'Delivered · receiving dock'})).status,200);
  const row=database.prepare('SELECT * FROM entries WHERE id=?').get('item-photo');
  assert.equal(row.name,'Delivered · receiving dock');
  assert.equal(row.parent,item);
@@ -55,6 +56,34 @@ test('labeled photos stay on the equipment item and marked-up copies use their o
   await post({id,action:'delete'});
  }
  await post({id:job,action:'delete',delete_contents:'yes'});
+});
+test('data plate details update only the equipment model and preserve serials and pictures independently',async()=>{
+ const job='plate-job', item='plate-equipment', picture='plate-picture';
+ const content='item-document:data-plate';
+ const read=id=>database.prepare('SELECT * FROM entries WHERE id=?').get(id);
+ assert.equal((await post({id:job,kind:'folder',name:'Plate fixture'})).status,200);
+ assert.equal((await post({id:item,kind:'item',parent:job,name:'Oven',itemnumber:'1',model:'Original',quantity:3})).status,200);
+ const before=read(item);
+ assert.equal((await post({id:job,action:'saveDataPlate',model:'Wrong',serial:'Wrong'})).status,404);
+ assert.equal((await post({id:item,action:'saveDataPlate',model:'x'.repeat(201),serial:'SN-001'})).status,400);
+ assert.deepEqual(read(item),before);
+ assert.equal((await post({id:item,action:'saveDataPlate',model:' New model ',serial:'  SN-001  '})).status,200);
+ assert.deepEqual({...read(item)},{...before,model:'New model'});
+ assert.equal(read('data-plate:'+item).content,'SN-001');
+ const upload={id:picture,kind:'file',parent:item,content,file:new File(['plate image'],'plate.png',{type:'image/png'})};
+ assert.equal((await post({...upload,parent:job})).status,400);
+ assert.equal((await post({...upload,file:new File([],'empty.png',{type:'image/png'})})).status,400);
+ assert.equal((await post(upload)).status,200);
+ const key=read(picture).key;
+ assert.equal((await post({id:item,action:'saveDataPlate',model:'New model',serial:''})).status,200);
+ assert.equal(read('data-plate:'+item).content,'');
+ const response=await API.pmFile(new Request('https://combined.test/api/pm/file?id='+picture),env);
+ assert.equal(response.headers.get('Content-Type'),'image/png');
+ assert.equal(await response.text(),'plate image');
+ assert.equal((await post({id:job,action:'delete',delete_contents:'yes'})).status,200);
+ assert.equal(read('data-plate:'+item),undefined);
+ assert.equal(read(picture),undefined);
+ assert.equal(blobs.has(key),false);
 });
 test('project photos stay at the project level and preserve photo labels',async()=>{
  const job='project-photo-job', item='project-photo-item', folder='project-photo-folder';
@@ -74,10 +103,10 @@ test('project photos stay at the project level and preserve photo labels',async(
  }
  await post({id:job,action:'delete',delete_contents:'yes'});
 });
-test('moving a marked-up project photo keeps its label and original stored bytes',async()=>{
+test('moving a marked-up photo between project and item galleries preserves its label and bytes',async()=>{
  const job='photo-move-job', other='photo-move-other';
  for(const id of [job,other])await post({id,kind:'folder',name:'Move photo fixture'});
- for(const [id,parent] of [['photo-move-item',job],['photo-move-wrong-item',other]])await post({id,parent,kind:'item',name:'Equipment',itemnumber:'1'});
+ for(const [id,parent] of [['photo-move-item',job],['photo-move-second-item',job],['photo-move-wrong-item',other]])await post({id,parent,kind:'item',name:'Equipment',itemnumber:'1'});
  const photo={id:'marked-project-photo',parent:job,kind:'file',content:'project-document:photos',name:'Loading dock (marked up)',file:new File(['markup bytes'],'photo.jpg',{type:'image/jpeg'})};
  assert.equal((await post(photo)).status,200);
  const read=()=>database.prepare('SELECT parent,content,name,key FROM entries WHERE id=?').get(photo.id);
@@ -87,6 +116,11 @@ test('moving a marked-up project photo keeps its label and original stored bytes
  assert.deepEqual(read(),before);
  assert.equal((await post({...move,parent:'photo-move-item'})).status,200);
  assert.deepEqual({...read()},{...before,parent:'photo-move-item',content:'item-document:photos'});
+ assert.equal((await post({...move,parent:'photo-move-wrong-item'})).status,400);
+ assert.equal((await post({...move,parent:'photo-move-second-item'})).status,200);
+ assert.deepEqual({...read()},{...before,parent:'photo-move-second-item',content:'item-document:photos'});
+ assert.equal((await post({...move,parent:job})).status,200);
+ assert.deepEqual(read(),before);
  const response=await API.pmFile(new Request('https://combined.test/api/pm/file?id='+photo.id),env);
  assert.equal(await response.text(),'markup bytes');
  for(const id of [job,other])await post({id,action:'delete',delete_contents:'yes'});
@@ -433,22 +467,20 @@ test('submittal books support independent project document review statuses',asyn
  assert.equal((await post({id:fileId,action:'documentRevisionNote',revision_note:'Review copy'})).status,200);
  assert.equal(stage(fileId),'approved');
 });
-test('awarding retains Not carried items and their documents in quote history',async()=>{
+test('awarding removes only Not carried items and descendants, retaining other projects and shared files',async()=>{
  for(const action of ['jobCategory','edit']){
   const root='not-carried-'+action,drop=root+'-drop',keep=root+'-keep',other=root+'-other';
   await post({id:root,kind:'folder',name:root,job_category:'quoting'});await post({id:root+'-nested',kind:'folder',name:'Nested',parent:root});await post({id:other,kind:'folder',name:other,job_category:'quoting'});
   for(const [id,parentId,stage] of [[drop,root+'-nested','4). Not Carried'],[keep,root+'-nested','Quoted'],[other+'-item',other,'Not carried']])assert.equal((await post({id,kind:'item',parent:parentId,name:'Equipment',itemnumber:'1',stage,quote_number:'Q-keep'})).status,200);
-  await post({id:drop+'-note',parent:drop,kind:'note',name:'History',content:'Retained item note',date:'2026-10-15'});
+  await post({id:drop+'-note',parent:drop,kind:'note',name:'History',content:'Removed item note',date:'2026-10-15'});
   await post({id:drop+'-folder',parent:drop,kind:'folder',name:'Drawings'});
   await post({id:drop+'-file',parent:drop+'-folder',kind:'file',file:new File(['unique bytes'],'unique.pdf')});
   const uniqueKey=database.prepare('SELECT key FROM entries WHERE id=?').get(drop+'-file').key;
   await post({action:'bulkDocument',ids:JSON.stringify([drop,keep]),document_section:'drawings',file:new File(['shared bytes'],'shared.pdf')});
   const sharedKey=database.prepare("SELECT key FROM entries WHERE parent=? AND kind='file'").get(drop).key;
   assert.equal((await post({action,id:root,name:root,job_category:'awarded'})).status,200);
-  assert.deepEqual({...database.prepare('SELECT kind,stage,quote_number FROM entries WHERE id=?').get(drop)}, {kind:'archived_item',stage:'4). Not Carried',quote_number:'Q-keep'});
-  for(const id of [drop+'-note',drop+'-folder',drop+'-file'])assert.ok(database.prepare('SELECT id FROM entries WHERE id=?').get(id));
-  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM entries WHERE parent=? AND kind='file'").get(drop).count,1);
-  assert.equal(blobs.has(uniqueKey),true);assert.equal(blobs.has(sharedKey),true);
+  for(const id of [drop,drop+'-note',drop+'-folder',drop+'-file'])assert.equal(database.prepare('SELECT id FROM entries WHERE id=?').get(id),undefined);
+  assert.equal(database.prepare('SELECT id FROM entries WHERE parent=?').get(drop),undefined);assert.equal(blobs.has(uniqueKey),false);assert.equal(blobs.has(sharedKey),true);
   assert.equal(database.prepare('SELECT quote_number FROM entries WHERE id=?').get(keep).quote_number,'Q-keep');assert.notEqual(database.prepare('SELECT stage FROM entries WHERE id=?').get(keep).stage,'Quoted');
   assert.equal(database.prepare('SELECT stage FROM entries WHERE id=?').get(other+'-item').stage,'Not carried');
   await post({action:'status',id:keep,stage:'Not carried'});await post({action,id:root,name:root,job_category:'awarded'});assert.ok(database.prepare('SELECT id FROM entries WHERE id=?').get(keep));
@@ -723,6 +755,12 @@ test('project installation quote validates coverage and can be updated or remove
  assert.equal((await post({...form,sell:'10000'})).status,200);
  const row=database.prepare("SELECT content FROM entries WHERE parent=? AND kind='project_install'").get(project);
  assert.deepEqual(JSON.parse(row.content),{cost:800000,sell:1000000,coveredIds:['install-covered']});
+ const plan={date:'2027-02-16',installer:'Test company',contact:'Test contact',phone:'555',email:'test@example.com',notes:'Dock 3'};
+ assert.equal((await post({action:'saveInstallPlan',id:project,content:JSON.stringify(plan)})).status,200);
+ assert.deepEqual(JSON.parse(database.prepare('SELECT content FROM entries WHERE id=?').get('install-plan:'+project).content),plan);
+ assert.equal((await post({action:'saveInstallPlan',id:project,content:'{"date":"2027-02-31"}'})).status,400);
+ assert.equal((await post({...form,plan:JSON.stringify(plan)})).status,200);
+ assert.deepEqual(JSON.parse(database.prepare("SELECT content FROM entries WHERE parent=? AND kind='project_install'").get(project).content).plan,plan);
  const second={...form,quoteKey:'project-install:'+project+':'+crypto.randomUUID(),name:'Phase two'};
  assert.equal((await post(second)).status,409);
  await post({id:'install-covered-second',parent:project,kind:'item',name:'Other equipment',itemnumber:'2'});
@@ -733,4 +771,34 @@ test('project installation quote validates coverage and can be updated or remove
  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM entries WHERE parent=? AND kind='project_install'").get(project).count,1);
  assert.equal((await post({...second,remove:'yes'})).status,200);
  assert.equal(database.prepare("SELECT content FROM entries WHERE parent=? AND kind='project_install'").get(project),undefined);
+});
+
+test('one PM workbook accepts mixed optional pricing, zero and accessory details',async()=>{
+ const XLSX=await import('xlsx');
+ const book=XLSX.read(fs.readFileSync('public/PM_Import_Template.xlsx'));
+ const sheet=book.Sheets.Import;
+ XLSX.utils.sheet_add_aoa(sheet,[['01',1,'Cooler'],['02',2,'Range','','',125],['03',1,'Stand','','',0]],{origin:'A2'});
+ sheet.T2={t:'s',v:'2 shelves\n1 lock'};
+ const imp={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/equipment-import.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:imp,require:()=>pricingAPI});
+ const {rows,errors}=imp.parseEquipmentRows(XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:false}));
+ assert.equal(errors.length,0,errors.join(' '));assert.equal(rows.length,3);
+ assert.equal(rows[0].import_details,'2 shelves\n1 lock');
+ assert.equal(imp.equipmentImportPricing(rows[0],{unit_cost_cents:15000}),null);
+ assert.equal(rows[1].pricing.unit_cost_cents,'125.00');
+ assert.equal(rows[2].pricing.unit_cost_cents,'0.00');
+});
+test('shared quotes stay with each item when blank details are reimported',async()=>{
+ const stmt=database.prepare("INSERT INTO entries(id,owner,parent,kind,name,itemnumber,model,key,content,created) VALUES (?,'premier-workspace',?,?,?,?,?,?,?,'2026-12-15')");
+ for(const n of ['139','140','141']){
+  stmt.run('test'+n,'testproject','item','Floor',n,'FTG',null,null);
+  stmt.run('file'+n,'test'+n,'file','quote.pdf',null,null,'owner/shared/test',n==='139'?'item-document:quote':n==='141'?'item-document:po':null);
+ }
+ const filed=await post({id:'file139',action:'fileSharedQuotes',parent:'testproject',ids:JSON.stringify(['file140','file141'])});
+ assert.equal(filed.status,200,JSON.stringify(filed.body));
+ const edit=await post({id:'test140',parent:'testproject',action:'edit',import_match:'140',model:'',name:'',quantity:2});
+ assert.equal(edit.status,200,JSON.stringify(edit.body));
+ const saved=database.prepare("SELECT * FROM entries WHERE id='test140'").get();
+ assert.equal(saved.model,'FTG');assert.equal(saved.name,'Floor');assert.equal(saved.quantity,2);
+ assert.equal(database.prepare("SELECT content FROM entries WHERE id='file140' AND parent='test140'").get().content,'item-document:quote');
+ assert.equal(database.prepare("SELECT content FROM entries WHERE id='file141'").get().content,'item-document:po');
 });

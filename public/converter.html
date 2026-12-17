@@ -138,7 +138,7 @@ td:nth-child(7) textarea { min-width:260px; }
 <section id="browneDropZone" class="drop-zone" tabindex="0" role="button" aria-label="Choose a Browne Excel quote" hidden><div class="upload-icon">XLS</div><h2>Drop a Browne quote here</h2><p>Choose a Browne Excel quote. It will convert to the five-column KCL CSV format.</p><label for="browneFileInput" class="file-label">Choose Browne Excel Quote</label><input id="browneFileInput" type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></section>
 <section id="vitroDropZone" class="drop-zone" tabindex="0" hidden><h2>Vitro Excel Quotes</h2><p>Choose .xls or .xlsx quotes. Download the same two workbooks with Furniture on every row.</p><input id="vitroFileInput" type="file" accept=".xls,.xlsx" multiple></section><p id="status" class="status" aria-live="polite"></p>
 <section id="quoteBundle" class="quote-bundle" hidden><div class="quote-bundle-head"><div><p class="eyebrow">ONE PROJECT · ONE EXPORT</p><h2>Quotes in this project</h2><p id="quoteBundleSummary"></p></div><div class="quote-bundle-actions"><button id="addAnotherQuote" type="button">+ Add Another PDF</button><button id="startNewProject" class="secondary" type="button">Start New Project</button></div></div><div id="quoteList" class="quote-list"></div></section>
-<section id="results" class="results" hidden><div class="results-head"><div><p class="eyebrow">REVIEW BEFORE DOWNLOADING</p><h2 id="fileName">Extracted items</h2></div><button id="addRow" class="secondary" type="button">+ Add row</button></div><div class="table-wrap"><table><thead><tr><th id="itemHeading">B · Item</th><th id="manufacturerHeading">D · Manufacturer</th><th id="modelHeading">E · Model</th><th id="qtyHeading">F · Qty</th><th id="specHeading">G · Full specifications</th><th id="priceHeading">Unit price</th><th id="categoryHeading">Category workbook</th><th></th></tr></thead><tbody id="rows"></tbody></table></div><div class="actions"><button id="downloadCsv" class="primary-export" type="button">Download CSV + Categories</button><button id="downloadXlsx" class="secondary" type="button">Download Combined Excel (.xlsx)</button></div><p id="exportNote" class="note">The main headerless file exports A-H without pricing. The category workbook has categories in column A and unit prices in column B, in the exact same row order. You can edit every extracted value before downloading.</p><section class="save-panel"><div class="save-panel-head"><p class="eyebrow">PROJECT REFERENCE</p><h2>Save this project</h2><p>Save all quote rows and project details together so you can find them later under Past Projects.</p></div><div class="project-form"><div class="field full"><label for="projectName">Project name</label><input id="projectName" type="text" maxlength="160" placeholder="Example: New North Middle School" autocomplete="off"></div><div class="field full"><label for="dealerInput">Dealers</label><div class="dealer-entry"><input id="dealerInput" type="text" maxlength="160" list="dealerOptions" placeholder="Search or type a dealer name" autocomplete="off"><button id="addDealer" class="secondary" type="button">Add Dealer</button></div><div id="dealerChips" class="dealer-chips" aria-live="polite"></div><p class="field-hint">Start typing to search the list. Add as many dealers as needed.</p></div><div class="field full"><label for="premierEstimator">Premier estimators</label><div class="dealer-entry"><input id="premierEstimator" type="text" maxlength="160" list="estimatorOptions" placeholder="Search or type an estimator" autocomplete="off"><button id="addEstimator" class="secondary" type="button">Add Estimator</button></div><div id="estimatorChips" class="dealer-chips" aria-live="polite"></div></div><div class="field full"><label for="premierSalesRep">Premier sales reps</label><div class="dealer-entry"><input id="premierSalesRep" type="text" maxlength="160" list="salesRepOptions" placeholder="Search or type a sales rep" autocomplete="off"><button id="addSalesRep" class="secondary" type="button">Add Sales Rep</button></div><div id="salesRepChips" class="dealer-chips" aria-live="polite"></div></div><div class="field full"><span class="field-label">Factories in this project</span><div id="projectFactories" class="factory-checks"><label><input type="checkbox" value="Cline's Welding and Fabrication">Cline's Welding and Fabrication</label><label><input type="checkbox" value="Halton">Halton</label><label><input type="checkbox" value="Low Temp Industries">Low Temp Industries</label><label><input type="checkbox" value="AmeriKooler">AmeriKooler</label><label><input type="checkbox" value="Vitro">Vitro</label><label><input type="checkbox" value="Browne USA Foodservice">Browne USA Foodservice</label></div><p class="field-hint">Factories are selected automatically from the uploaded quotes. You can adjust them before saving.</p></div><div class="field"><label for="totalAmount">Total dollar amount</label><input id="totalAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></div><div class="field"><label for="specificationStatus">Specification</label><select id="specificationStatus"><option>Prime Spec</option><option>Approved Alternate</option><option>Unapproved Alternate</option></select></div><div class="field"><label for="uploadDate">Upload date</label><input id="uploadDate" type="date"></div><div class="field"><label for="bidDate">Bid date</label><input id="bidDate" type="date"></div></div><datalist id="dealerOptions"></datalist><datalist id="estimatorOptions"></datalist><datalist id="salesRepOptions"></datalist><div class="save-actions"><button id="saveProject" type="button">Save Project</button><p id="saveMessage" class="save-message" aria-live="polite"></p></div></section></section>
+<section id="results" class="results" hidden><div class="results-head"><div><p class="eyebrow">REVIEW BEFORE DOWNLOADING</p><h2 id="fileName">Extracted items</h2></div><button id="addRow" class="secondary" type="button">+ Add row</button></div><div class="table-wrap"><table><thead><tr><th id="itemHeading">B · Item</th><th id="manufacturerHeading">D · Manufacturer</th><th id="modelHeading">E · Model</th><th id="qtyHeading">F · Qty</th><th id="specHeading">G · Full specifications</th><th id="priceHeading">Unit price</th><th id="categoryHeading">Category workbook</th><th></th></tr></thead><tbody id="rows"></tbody></table></div><div class="actions"><button id="downloadCsv" class="primary-export" type="button">Download CSV + Categories</button><button id="downloadXlsx" class="secondary" type="button">Download Combined Excel (.xlsx)</button></div><p id="exportNote" class="note">The main headerless file exports A-H without pricing. The category workbook has categories in column A and unit prices in column B, in the exact same row order. Excel keeps specification line breaks. CSV combines lines so AutoQuotes imports one row per item.</p><section class="save-panel"><div class="save-panel-head"><p class="eyebrow">PROJECT REFERENCE</p><h2>Save this project</h2><p>Save all quote rows and project details together so you can find them later under Past Projects.</p></div><div class="project-form"><div class="field full"><label for="projectName">Project name</label><input id="projectName" type="text" maxlength="160" placeholder="Example: New North Middle School" autocomplete="off"></div><div class="field full"><label for="dealerInput">Dealers</label><div class="dealer-entry"><input id="dealerInput" type="text" maxlength="160" list="dealerOptions" placeholder="Search or type a dealer name" autocomplete="off"><button id="addDealer" class="secondary" type="button">Add Dealer</button></div><div id="dealerChips" class="dealer-chips" aria-live="polite"></div><p class="field-hint">Start typing to search the list. Add as many dealers as needed.</p></div><div class="field full"><label for="premierEstimator">Premier estimators</label><div class="dealer-entry"><input id="premierEstimator" type="text" maxlength="160" list="estimatorOptions" placeholder="Search or type an estimator" autocomplete="off"><button id="addEstimator" class="secondary" type="button">Add Estimator</button></div><div id="estimatorChips" class="dealer-chips" aria-live="polite"></div></div><div class="field full"><label for="premierSalesRep">Premier sales reps</label><div class="dealer-entry"><input id="premierSalesRep" type="text" maxlength="160" list="salesRepOptions" placeholder="Search or type a sales rep" autocomplete="off"><button id="addSalesRep" class="secondary" type="button">Add Sales Rep</button></div><div id="salesRepChips" class="dealer-chips" aria-live="polite"></div></div><div class="field full"><span class="field-label">Factories in this project</span><div id="projectFactories" class="factory-checks"><label><input type="checkbox" value="Cline's Welding and Fabrication">Cline's Welding and Fabrication</label><label><input type="checkbox" value="Halton">Halton</label><label><input type="checkbox" value="Low Temp Industries">Low Temp Industries</label><label><input type="checkbox" value="AmeriKooler">AmeriKooler</label><label><input type="checkbox" value="Vitro">Vitro</label><label><input type="checkbox" value="Browne USA Foodservice">Browne USA Foodservice</label></div><p class="field-hint">Factories are selected automatically from the uploaded quotes. You can adjust them before saving.</p></div><div class="field"><label for="totalAmount">Total dollar amount</label><input id="totalAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></div><div class="field"><label for="specificationStatus">Specification</label><select id="specificationStatus"><option>Prime Spec</option><option>Approved Alternate</option><option>Unapproved Alternate</option></select></div><div class="field"><label for="uploadDate">Upload date</label><input id="uploadDate" type="date"></div><div class="field"><label for="bidDate">Bid date</label><input id="bidDate" type="date"></div></div><datalist id="dealerOptions"></datalist><datalist id="estimatorOptions"></datalist><datalist id="salesRepOptions"></datalist><div class="save-actions"><button id="saveProject" type="button">Save Project</button><p id="saveMessage" class="save-message" aria-live="polite"></p></div></section></section>
 </main>
 <script>/**
  * @licstart The following is the entire license notice for the
@@ -360,7 +360,7 @@ function setConverterMode(mode,clearProject=false) {
   document.getElementById("specHeading").textContent=mode==="browne"?"E · Model number":"G · Full specifications";
   document.getElementById("downloadCsv").textContent=mode==="browne"?"Download Browne KCL CSV":"Download CSV + Categories";
   document.getElementById("downloadXlsx").hidden=mode==="browne";
-  document.getElementById("exportNote").textContent=mode==="browne"?"The headerless CSV exports: item sequence, quantity 1, specification, Browne USA Foodservice, and the Browne item number as the model number.":"The main headerless file exports A-H without pricing. The category workbook has categories in column A and net unit prices in column B, in the exact same row order. You can edit every extracted value before downloading.";
+  document.getElementById("exportNote").textContent=mode==="browne"?"The headerless CSV exports: item sequence, quantity 1, specification, Browne USA Foodservice, and the Browne item number as the model number.":"The main headerless file exports A-H without pricing. The category workbook has categories in column A and net unit prices in column B, in the exact same row order. Excel keeps specification line breaks. CSV combines lines so AutoQuotes imports one row per item.";
 }
 
 
@@ -559,8 +559,8 @@ function extractQuoteMetadata(lines,factoryKey,fileName="") {
     return {quoteNumber,revision,model:quoteNumber?`Q#${quoteNumber}${revision?` Rev${revision}`:""}`:"Halton Quote"};
   }
   if (factoryKey==="lti") {
-    const textMatch=text.match(/\bQuote\s+(\d{3,}(?:\s+\d{1,4})?)\b/i);
-    const namedFileMatch=baseFileName.match(/(?:Qte|Quote)[-_ ]*(\d{3,})/i);
+    const textMatch=text.match(/\bQuote\s+(\d{3,}(?:[ \t]+\d{1,4}\b(?![-/.]\d))?)\b/i);
+    const namedFileMatch=baseFileName.match(/(?:Qte|Quote|\bQ)[-_ ]*(\d{3,})/i);
     const fallbackFileMatch=baseFileName.match(/\b(\d{3,})\b/);
     const quoteNumber=mostCompleteQuoteNumber(textMatch?.[1],namedFileMatch?.[1],fallbackFileMatch?.[1]);
     const revisionMatch=text.match(/\b(?:Revision|Rev\.?)\s*(?:No\.?|#)?\s*:?\s*([A-Z0-9.-]+)/i) || baseFileName.match(/[-_ ]Rev(?:ision)?[-_ ]?([A-Z0-9.-]+)/i);
@@ -623,7 +623,7 @@ function extractHaltonRows(pages,metadata) {
   let current=null;
   const finishCurrent=()=>{
     if (!current) return;
-    current.spec=current.specLines.join(" ").replace(/\s+/g," ").trim();
+    current.spec=current.specLines.join("\n").trim();
     delete current.specLines;
     rows.push(current);
     current=null;
@@ -755,7 +755,7 @@ function extractLtiRows(lines,metadata,pages=[]) {
   let current=null;
   const finishCurrent=()=>{
     if (!current) return;
-    current.spec=current.specLines.join(" ").replace(/\s+/g," ").trim();
+    current.spec=current.specLines.join("\n").trim();
     delete current.specLines;
     rows.push(current);
     current=null;
@@ -899,8 +899,7 @@ function extractRows(lines,metadata={}) {
   if (current) rows.push(current);
   return rows.map(row=>{
     const spec=String(row.spec||"").split("\n").map(cleanSpecificationLine).filter(Boolean).join("\n");
-    const singleLineSpec=spec.replace(/\s*\n\s*/g," ").replace(/\s+/g," ").trim();
-    return {...row,spec:singleLineSpec,category:row.category||clinesCategoryFromSpec(singleLineSpec)};
+    return {...row,spec,category:row.category||clinesCategoryFromSpec(spec)};
   });
 }
 
@@ -919,7 +918,7 @@ function extractClinesRows(pages,metadata={}) {
   let freightRow=null;
   const finishCurrent=()=>{
     if (!current) return;
-    current.spec=current.specLines.join(" ").replace(/\s+/g," ").trim();
+    current.spec=current.specLines.join("\n").trim();
     current.category=clinesCategoryFromSpec(current.spec);
     delete current.specLines;
     rows.push(current);
@@ -1070,6 +1069,7 @@ function addEditableRow(row={}) {
     input.className="cell";
     input.dataset.key=key;
     input.value=key==="item"?normalizeItemIdentifier(row[key]):key==="price"?(normalizePrice(row[key])||"0.00"):row[key]??"";
+    if (key==="spec") input.rows=Math.min(16, Math.max(4,input.value.split("\n").length));
     if (key==="item") input.addEventListener("blur",()=>{input.value=normalizeItemIdentifier(input.value);});
     if (key==="price") { input.type="number"; input.min="0"; input.step="0.01"; input.inputMode="decimal"; }
     td.appendChild(input); tr.appendChild(td);
@@ -1100,6 +1100,26 @@ function savedProjectData() {
   return editableRows().map(row=>[...buildExportRow(row).slice(0,7),Number(normalizePrice(row.price)||0),0,row.category,row.lineTotal??""].map(value=>String(value)));
 }
 
+// The bundled SheetJS writer keeps newlines but omits cell alignment.
+// Add a wrapped style only to column G in the generated Import workbook.
+function wrappedImportFile(wb) {
+  const bytes=new Uint8Array(XLSX.write(wb,{type:"array",bookType:"xlsx"}));
+  const zip=XLSX.CFB.read(bytes,{type:"array"});
+  const styles=XLSX.CFB.find(zip,"/xl/styles.xml");
+  const sheet=XLSX.CFB.find(zip,"/xl/worksheets/sheet1.xml");
+  const decode=entry=>new TextDecoder().decode(entry.content);
+  const update=(entry,text)=>{
+    entry.content=new TextEncoder().encode(text);
+    entry.size=entry.content.length;
+  };
+  const xml=decode(styles);
+  const count=Number(xml.match(/<cellXfs count="(\d+)"/)?.[1]);
+  if(!count)return bytes;
+  update(styles,xml.replace('<cellXfs count="'+count+'"','<cellXfs count="'+(count+1)+'"')
+    .replace('</cellXfs>','<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf></cellXfs>'));
+  update(sheet,decode(sheet).replace(/<c r="G\d+"/g,match=>match+' s="'+count+'"'));
+  return new Uint8Array(XLSX.CFB.write(zip,{type:"array",fileType:"zip"}));
+}
 function downloadCategoryWorkbook() {
   const wb=XLSX.utils.book_new();
   const ws=XLSX.utils.aoa_to_sheet(categoryData());
@@ -1114,9 +1134,12 @@ document.getElementById("addRow").addEventListener("click",()=>addEditableRow())
 document.getElementById("downloadXlsx").addEventListener("click",()=>{
   const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet(tableData());
   ws["!cols"]=[{wch:5},{wch:13},{wch:5},{wch:31},{wch:34},{wch:9},{wch:88},{wch:5}];
-  Object.keys(ws).filter(address=>/^G\d+$/.test(address)).forEach(address=>{ws[address].s={alignment:{wrapText:true,vertical:"top"}};});
   XLSX.utils.book_append_sheet(wb,ws,"Import");
-  XLSX.writeFile(wb,"Factory AQ Conversion.xlsx");
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([wrappedImportFile(wb)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  a.download="Factory AQ Conversion.xlsx";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   downloadCategoryWorkbook();
   setStatus("Downloaded the A-H Excel file without pricing and matching category workbook.",false,true);
 });

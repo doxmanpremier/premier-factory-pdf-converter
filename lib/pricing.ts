@@ -46,11 +46,27 @@ export function pricingTotals(items:any[],entries:any[],calculateSell=false){
  if(calculateSell&&priced){profit=sell-landedCost;profitSell=sell;}
  return {discountItems,discountAmount,discountPercent:discountItems&&discountBase>0?discountAmount/discountBase*100:null,profitPercent:profitItems&&profitSell>0?profit/profitSell*100:null,preEntered:items.filter(i=>i.unit_cost_cents!=null&&i.quantity!=null).length,freightEntered:items.filter(i=>i.freight_cost_cents!=null).length,installEntered:items.filter(i=>i.install_cost_cents!=null).length,preNet,postNet:net,net,freight,install,sell,cost,landedCost,priced,costed,equipmentCosted,complete,profitItems,profit:(calculateSell?priced:profitItems)?profit:null,markupItems,markup:markupItems&&markupCost>0?(markupSell-markupCost)/markupCost*100:null};
 }
-export function matchesFactories(item:any,factories:string[]){return !factories.length||factories.includes(item.manufacturer||'');}
+export function factoryKey(name?:string|null){return (name??'').trim().toLowerCase();}
+export function factoryOptions(items:ReadonlyArray<{manufacturer?:string|null}>){
+ const counts=new Map<string,number>();
+ const labels=new Map<string,string>();
+ for(const item of items){
+  const name=(item.manufacturer??'').trim(),key=factoryKey(name);
+  counts.set(name,(counts.get(name)??0)+1);
+  const current=labels.get(key);
+  if(current===undefined||counts.get(name)!>counts.get(current)!)labels.set(key,name);
+ }
+ return [...labels.values()].sort((a,b)=>a.localeCompare(b));
+}
+export function matchesFactories(item:{manufacturer?:string|null},factories:string[]){
+ const key=factoryKey(item.manufacturer);
+ return !factories.length||factories.some(value=>factoryKey(value)===key);
+}
 
 export type ProjectInstallQuote = {
  cost: number;
  sell: number;
+ plan?:import('./install-plan').InstallPlan;
  coveredIds: string[];
 };
 
@@ -87,7 +103,7 @@ export function projectInstallTotals(items: any[], entries: any[], quote: Projec
  const cost = quotedCost + lines.reduce((total, line) => total + (line.cost ?? 0), 0);
  const sell = quotedSell + lines.reduce((total, line) => total + (line.sell ?? 0), 0);
  const profit = sell - cost;
- return { install, cost, sell, profit, installMarkup, quotedSell, margin: sell > 0 ? profit / sell * 100 : null,
+ return { install, cost, sell, profit, installMarkup, quotedCost, quotedSell, margin: sell > 0 ? profit / sell * 100 : null,
   complete: lines.every(line => line.cost !== null && line.sell !== null), overlap };
 }
 
@@ -119,3 +135,11 @@ export function itemNetTotals(item:any){
 
 export function itemDiscountPercent(item:any){return item.unit_cost_cents>0&&item.post_award_cost_cents!=null?(1-item.post_award_cost_cents/item.unit_cost_cents)*100:null;}
 export const percentLabel=(percent:number)=>Number(percent.toFixed(2)).toString()+'%';
+
+export function equipmentSummary(t:ReturnType<typeof pricingTotals>, quote?:Pick<ReturnType<typeof projectInstallTotals>,'quotedCost'|'quotedSell'> | null){
+ if(!quote)return {landed:t.costed?t.landedCost:null,sell:t.priced?t.sell:null,profit:t.profit,margin:t.profitPercent};
+ const landed=t.landedCost+quote.quotedCost;
+ const sell=t.sell+quote.quotedSell;
+ const profit=sell-landed;
+ return {landed,sell,profit,margin:sell>0?profit/sell*100:null};
+}

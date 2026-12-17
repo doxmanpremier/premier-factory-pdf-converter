@@ -129,3 +129,28 @@ test('discount and profit percentages use matching item bases and survive saved 
  const full=api.pricingTotals([item,{id:'other',quantity:1,unit_cost_cents:100000,post_award_cost_cents:100000,quoted_total_cents:100000}],[]);
  assert.equal(full.discountPercent,9);
 });
+
+test('factory options combine capitalization variants and preserve blank and distinct factories',()=>{
+ const items=['Amerikooler','AmeriKooler','AmeriKooler','Halton',' HALTON ',null,'Ameri'].map(manufacturer=>({manufacturer}));
+ assert.deepEqual([...api.factoryOptions(items)],['','Ameri','AmeriKooler','Halton']);
+ const count=selection=>items.filter(i=>api.matchesFactories(i,selection)).length;
+ assert.equal(count(['AMERIKOOLER']),3);
+ assert.equal(count(['Amerikooler','halton']),5);
+ assert.equal(count(['']),1);
+ assert.equal(count([]),7);
+ assert.equal(items[0].manufacturer,'Amerikooler');
+});
+
+test('project summary combines equipment markup and install sell once',()=>{
+ const item={id:'a',quantity:1,unit_cost_cents:11626750,post_award_cost_cents:10695443,markup_percent:5};
+ const lines=[item,...[...Array(6).fill(1000010),1000018].map((cost,i)=>({id:String(i),quantity:1,unit_cost_cents:cost,markup_percent:5}))];
+ const t=api.pricingTotals(lines,[],true);
+ const quote=api.projectInstallTotals(lines,[],{cost:2150000,sell:2257500,coveredIds:['a']});
+ const summary=api.equipmentSummary(t,quote);
+ assert.equal(summary.landed,19845521);
+ assert.equal(summary.sell,21815673);
+ assert.equal(summary.profit,summary.sell-summary.landed);
+ assert.equal(summary.margin,summary.profit/summary.sell*100);
+ assert.equal(api.equipmentSummary(t).landed,17695521);
+});
+
