@@ -4,7 +4,7 @@ const DB={prepare(sql){return {bind(...args){return {first:async()=>database.pre
 const downloadAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/file-download.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:downloadAPI});
 const pricingAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/pricing.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:pricingAPI,Intl});
 const scheduleAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/schedule.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:scheduleAPI});
-const stageAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/stages.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:stageAPI});const API={};const blobs=new Map();const env={DB,BUCKET:{put:async(key,stream)=>blobs.set(key,await new Response(stream).arrayBuffer()),get:async key=>blobs.has(key)?{body:blobs.get(key)}:null,delete:async key=>blobs.delete(key)}};const transfer=[{id:'test-project',parent:null,kind:'folder',name:'Test Project',content:'',created:'2026-10-13T12:00:00.000Z'},...Array.from({length:9},(_,index)=>({id:'test-item-'+index,parent:'test-project',kind:'item',name:'Test equipment '+(index+1),content:'',itemnumber:String(index+1),manufacturer:'Example manufacturer',model:'TEST-'+(index+1),quantity:1,stage:'Pending quote',created:'2026-10-13T12:00:00.000Z'})),{id:'test-status',parent:null,kind:'status',name:'Pending quote',content:'',color:'#bc6454',created:'2026-10-13T12:00:00.000Z'}];
+const stageAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/stages.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:stageAPI});const API={};const blobs=new Map();const env={DB,BUCKET:{put:async(key,stream)=>blobs.set(key,await new Response(stream).arrayBuffer()),get:async key=>blobs.has(key)?{body:blobs.get(key)}:null,delete:async key=>blobs.delete(key)}};const transfer=JSON.parse(fs.readFileSync('worker/pm-transfer.json'));
 const documentAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/documents.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:documentAPI});
 const planAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/install-plan.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:planAPI});
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('worker/pm-api.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,{exports:API,require:n=>n==='../lib/install-plan'?planAPI:n==='../lib/documents'?documentAPI:n==='../lib/file-download'?downloadAPI:n==='../lib/stages'?stageAPI:n==='../lib/pricing'?pricingAPI:n==='../lib/schedule'?scheduleAPI:transfer,Response,Request,FormData,File,crypto,URL});
@@ -801,4 +801,47 @@ test('shared quotes stay with each item when blank details are reimported',async
  assert.equal(saved.model,'FTG');assert.equal(saved.name,'Floor');assert.equal(saved.quantity,2);
  assert.equal(database.prepare("SELECT content FROM entries WHERE id='file140' AND parent='test140'").get().content,'item-document:quote');
  assert.equal(database.prepare("SELECT content FROM entries WHERE id='file141'").get().content,'item-document:po');
+});
+
+test('multi-item reminders and notes validate the whole selection and complete independently',async()=>{
+ const id='attention-project';
+ await post({id,kind:'folder',name:'Attention'});
+ for(const n of ['1','2'])await post({id:'att-'+n,parent:id,kind:'item',name:'Equipment '+n,itemnumber:n});
+ const body={action:'tagAttention',id,ids:'["att-1","att-2"]',entryType:'task',content:'Call installer',date:'2026-12-17'};
+ assert.equal((await post({...body,ids:'["att-1","missing"]'})).status,409);
+ assert.equal((await post(body)).status,200);
+ assert.equal((await post({...body,entryType:'note'})).status,200);
+ const rows=database.prepare("SELECT * FROM entries WHERE parent IN ('att-1','att-2')").all();
+ assert.equal(rows.filter(r=>r.kind==='note'&&r.content===body.content).length,2);
+ const tasks=rows.filter(r=>r.kind==='task'&&r.content==='project-reminder');
+ assert.equal(tasks.length,2);
+ assert.equal((await post({action:'done',id:tasks[0].id,stage:'done'})).status,200);
+ assert.equal(database.prepare('SELECT stage FROM entries WHERE id=?').get(tasks[1].id).stage,null);
+});
+
+test('calendar moves change only the linked date, retain coverage and reject stale drops',async()=>{
+ const job='cal-job',item='cal-item',before='2027-02-12',date='2027-03-15';
+ await post({id:job,kind:'folder',name:'Calendar'});
+ await post({id:item,parent:job,kind:'item',name:'Cooler',itemnumber:'1'});
+ await post({id:'cal-task',parent:item,kind:'task',name:'Check',date:before});
+ await post({action:'metadata',id:item,install_date:before,expected_receiving_date:before,shipping_destination:'warehouse'});
+ const row=id=>database.prepare('SELECT * FROM entries WHERE id=?').get(id);
+ const move=(id,source)=>post({action:'reschedule',source,id,before,date});
+ assert.equal((await move(item,'receiving')).status,200);
+ assert.equal(row(item).expected_receiving_date,date);
+ assert.equal(row(item).install_date,before);
+ assert.equal(row(item).shipping_destination,'warehouse');
+ assert.equal((await move(item,'receiving')).status,409);
+ assert.equal((await move(item,'item')).status,200);
+ assert.equal(row(item).install_date,date);
+ assert.equal((await move('cal-task','task')).status,200);
+ assert.equal(row('cal-task').date,date);
+ const plan={date:before,installer:'Someone',notes:'Keep these'};
+ await post({action:'saveInstallPlan',id:job,content:JSON.stringify(plan)});
+ await post({action:'projectInstallQuote',id:job,cost:'200',sell:'230',coveredIds:JSON.stringify([item]),plan:JSON.stringify(plan)});
+ assert.equal((await move('install-plan:'+job,'plan')).status,200);
+ assert.deepEqual(JSON.parse(row('install-plan:'+job).content),{...plan,date});
+ assert.equal((await move('project-install:'+job,'quote')).status,200);
+ assert.deepEqual(JSON.parse(row('project-install:'+job).content),{cost:20000,sell:23000,coveredIds:[item],plan:{...plan,date}});
+ assert.equal((await post({action:'reschedule',id:item,source:'item',before:date,date:'2027-02-31'})).status,400);
 });

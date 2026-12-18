@@ -261,3 +261,31 @@ dialog.bulk-docs[open]{display:flex;flex-direction:column;gap:12px}
 .install-info small{color:#506175}
 .install-page td .install-info{max-width:280px;font-size:13px}
 .install-plan fieldset{border:0;padding:0;min-width:0}
+.attention-panel{padding:18px 20px;margin:16px 0;background:white;border:1px solid #dce3ea;border-radius:12px;color:#26394d}
+.attention-panel>p,.attention-panel small{color:#53667a;font-size:13px}
+.attention-panel form,.attention-row{display:flex;align-items:center;gap:10px;margin:10px 0}
+.attention-panel form{flex-wrap:wrap}
+.attention-panel textarea{flex:1 1 280px;min-width:0;resize:vertical}
+.attention-row input{width:18px;height:18px;flex:none;accent-color:#245778}
+.attention-row,.attention-note,.attention-panel details{border-top:1px solid #e6ebef;padding:10px 0;overflow-wrap:anywhere}
+.attention-row strong{font-size:13px;color:#235b80}
+.attention-row .overdue{color:#a33729}
+.attention-panel .attention-source{color:#245778;padding:2px 6px;background:#eff6fa;border:none;font-size:13px}
+.attention-note div{white-space:pre-wrap;max-height:9rem;overflow:auto;margin-top:5px}
+.attention-panel summary{cursor:pointer;color:#245778;font-size:14px}
+.attention-tag{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;min-width:0}
+.attention-tag input,.attention-tag select{flex:1 1 260px;min-width:0;max-width:100%}
+.attention-tag strong{border-radius:6px;padding:6px 10px;background:#edf5fa;color:#204f70;overflow-wrap:anywhere}
+.attention-tag .tag-picker{width:100%;display:flex;flex-wrap:wrap;gap:8px;padding:10px;background:#f5f8fb;border-radius:8px}
+.tag-options{width:100%;max-height:210px;overflow:auto}
+.tag-options label{display:flex;align-items:center;gap:10px;padding:8px;cursor:pointer}
+.tag-options label:hover,.tag-options label:has(:checked){background:#e2eef7}
+.attention-tag .tag-options input[type=checkbox]{flex:none;width:18px;height:18px;min-width:18px;accent-color:#245778}
+.attention-panel .attention-linked .attention-source {
+ display:block;
+ width:fit-content;
+ max-width:100%;
+ margin:4px 0;
+ text-align:left;
+ white-space:normal;
+}

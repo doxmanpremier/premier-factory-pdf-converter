@@ -19,3 +19,14 @@ export function projectInsights(entries:any[],parent:string,today:string,direct=
  const dates=[entries.find(e=>e.id===parent)?.created,...scoped.map(e=>e.created)].filter(Boolean).sort();
  return {items:items.length,installed:flags.filter(f=>f.done).length,missingPricing:flags.filter(f=>f.missingPricing).length,awaitingDrawings:flags.filter(f=>f.awaitingDrawings).length,overdueItems:flags.filter(f=>f.overdue).length,openTasks:tasks.length,overdueTasks:tasks.filter(e=>e.date&&e.date<today).length,nextDelivery:deliveries[0]||null,lastActivity:dates.at(-1)||null,totals:pricingTotals(items,scoped,true)};
 }
+
+export function projectAttention(entries:any[],parent:string,today:string){
+ const scope=descendants(entries,parent);
+ const owners=new Map(scope.map(e=>[e.id,e]));
+ const tasks=scope.filter(e=>e.kind==='task'&&e.stage!=='done')
+  .sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||b.created.localeCompare(a.created));
+ const urgent=(e:any)=>e.parent===parent||e.content==='project-reminder'||!!e.date&&e.date<=today;
+ const notes=scope.filter(e=>e.kind==='note'&&!isImportedSpecification(e))
+  .sort((a,b)=>b.created.localeCompare(a.created));
+ return {owners,priority:tasks.filter(urgent),later:tasks.filter(e=>!urgent(e)),notes};
+}

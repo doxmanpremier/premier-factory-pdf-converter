@@ -1,3 +1,5 @@
+import {installationSchedule,projectInstallQuotes} from '../lib/pricing';
+import {projectScope} from '../lib/stages';
 import {readPlan} from '../lib/install-plan';
 
 import {moneyCents,pricingSnapshot,pricingFields,markedUpCents,landedSell,markupNeedsRecalculation,installationCost,discountedPostAward,pricingAfterQuantity} from '../lib/pricing';
@@ -19,7 +21,41 @@ const photoSections=['item-document:photos','item-document:data-plate','project-
 const out=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 export async function pmGet(req:Request,env:PMEnv){
  const owner='premier-workspace'; if(!owner)return out({error:'Please sign in to open your projects.'},401);
- const rows=await env.DB!.prepare('SELECT * FROM entries WHERE owner = ? ORDER BY created DESC LIMIT 10000').bind(owner).all(); return out(rows.results);
+ const rows=await env.DB!.prepare('SELECT * FROM entries WHERE owner = ? ORDER BY created DESC LIMIT 10000').bind(owner).all<any>();
+
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const part=(name:string)=>today.find(p=>p.type===name)!.value;
+ const day=part('year')+'-'+part('month')+'-'+part('day');
+ const entries=rows.results;
+ const quotes=entries.filter(e=>e.kind==='folder'&&!e.parent).flatMap(job=>projectInstallQuotes(entries,job.id));
+ const effective=installationSchedule(quotes);
+ const changes:any[]=[];
+ for(const item of entries.filter(e=>e.kind==='item')){
+  const scope=projectScope(entries,item.id);
+  const stages=statusesFor(entries,scope);
+  const installed=stages.find(s=>(('content' in s?s.content:undefined)||s.name)==='Installed')?.name;
+  const received=stages.find(s=>(('content' in s?s.content:undefined)||s.name)==='Received at warehouse')?.name;
+  const install=effective(item).date, arrival=item.expected_receiving_date;
+  const next=install&&install<day?installed:arrival&&arrival<day?received:undefined;
+  if(!next||item.stage===installed||item.stage===next)continue;
+  changes.push({item,next});
+ }
+ for(let i=0;i<changes.length;i+=40){
+  const batch:any[]=[];
+  for(const {item,next} of changes.slice(i,i+40)){
+   const eventId=crypto.randomUUID();
+   batch.push(env.DB.prepare("INSERT INTO entries (id,owner,parent,kind,name,content,created) SELECT ?,owner,id,'status_event','Status changed',?,? FROM entries WHERE id=? AND owner=? AND stage IS ?")
+    .bind(eventId,JSON.stringify({before:item.stage,after:next,automatic:true}),new Date().toISOString(),item.id,owner,item.stage??null));
+   batch.push(env.DB.prepare('UPDATE entries SET stage=? WHERE id=? AND owner=? AND stage IS ?').bind(next,item.id,owner,item.stage??null));
+   item.stage=next;
+  }
+  await env.DB.batch(batch);
+ }
+ if(changes.length){
+  const fresh=await env.DB.prepare('SELECT * FROM entries WHERE owner=? ORDER BY created DESC LIMIT 10000').bind(owner).all();
+  return out(fresh.results);
+ }
+ return out(entries);
 }
 export async function pmPost(req:Request,env:PMEnv){
  const owner='premier-workspace';if(!owner)return out({error:'Please sign in.'},401);
@@ -97,6 +133,60 @@ export async function pmPost(req:Request,env:PMEnv){
   if(!root||root.parent||root.kind!=='folder')return out({error:'Open a project to import specifications.'},400);
   const content=String(form.get('content')||'').replace(/\r\n?/g,'\n').trim();if(!content||content.length>20000)return out({error:'Imported specifications must contain 1 to 20,000 characters.'},400);
   await env.DB.prepare("INSERT INTO entries (id,owner,parent,kind,name,content,date,created) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content WHERE entries.owner=? AND entries.parent=? AND entries.kind='note'").bind('awarded-import-details:'+id,owner,id,'note','Imported specification & accessories',content,new Date().toISOString().slice(0,10),new Date().toISOString(),owner,id).run();return out({ok:true});
+ }
+ if(action==='bulkRescheduleReceiving'){
+  let ids:unknown;
+  try{ids=JSON.parse(String(form.get('ids')))}catch{return out({error:'Invalid selection.'},400)}
+  const before=String(form.get('before')||''),date=String(form.get('date')||'');
+  if(!Array.isArray(ids)||!ids.length||ids.length>500||ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length||!before||!date||!validShipping('',before)||!validShipping('',date))return out({error:'Choose valid receiving dates and items.'},400);
+  const changed=await env.DB.prepare(`UPDATE entries SET expected_receiving_date=?
+   WHERE owner=? AND kind='item' AND expected_receiving_date=?
+   AND id IN (SELECT value FROM json_each(?))
+   AND (SELECT count(*) FROM entries WHERE owner=? AND kind='item' AND expected_receiving_date=? AND id IN (SELECT value FROM json_each(?)))=?
+   RETURNING id`).bind(date,owner,before,JSON.stringify(ids),owner,before,JSON.stringify(ids),ids.length).all();
+  return changed.results.length===ids.length?out({ok:true}):out({error:'Some receiving dates changed. Refresh and try again.'},409);
+ }
+ if(action==='reschedule'){
+  const source=String(form.get('source')),before=String(form.get('before')),date=String(form.get('date'));
+  if(!date||!validShipping('',date)||!validShipping('',before)||!before)return out({error:'Choose a valid calendar date.'},400);
+  if(!existing)return out({error:'This event no longer exists.'},404);
+  let update;
+  if(existing.kind==='item'&&source==='receiving')update='expected_receiving_date';
+  else if(existing.kind==='item'&&source==='item')update='install_date';
+  else if(existing.kind==='task'&&source==='task'&&existing.stage!=='done')update='date';
+  const path=source==='quote'&&existing.kind==='project_install'?'$.plan.date':
+   source==='plan'&&existing.kind==='project_text'&&id==='install-plan:'+existing.parent?'$.date':null;
+  if(!update&&!path)return out({error:'This event cannot be moved.'},400);
+  const changed=update
+   ?await env.DB.prepare('UPDATE entries SET '+update+'=? WHERE id=? AND owner=? AND kind=? AND '+update+'=?'+(source==='task'?" AND COALESCE(stage,'')<>'done'":"")+' RETURNING id').bind(date,id,owner,existing.kind,before).first()
+   :await env.DB.prepare("UPDATE entries SET content=json_set(content,?,?) WHERE id=? AND owner=? AND kind=? AND json_extract(content,?)=? RETURNING id").bind(path,date,id,owner,existing.kind,path,before).first();
+  return changed?out({ok:true}):out({error:'This date changed. Refresh the calendar and try again.'},409);
+ }
+ if(action==='completeAttention'){
+  let ids:unknown;
+  try{ids=JSON.parse(String(form.get('ids')))}catch{return out({error:'Invalid selection.'},400)}
+  if(!Array.isArray(ids)||!ids.length||ids.length>500||ids.some(i=>typeof i!=='string')||new Set(ids).size!==ids.length)return out({error:'Select valid reminders.'},400);
+  const result=await env.DB.prepare(`UPDATE entries SET stage='done' WHERE owner=? AND kind='task'
+   AND id IN (SELECT value FROM json_each(?)) AND (SELECT count(*) FROM entries WHERE owner=? AND kind='task' AND id IN (SELECT value FROM json_each(?)))=? RETURNING id`)
+   .bind(owner,JSON.stringify(ids),owner,JSON.stringify(ids),ids.length).all();
+  return result.results.length===ids.length?out({ok:true}):out({error:'A reminder changed. Refresh and try again.'},409);
+ }
+ if(action==='tagAttention'){ 
+  if(existing?.kind!=='folder'||existing.parent)return out({error:'Open a project to tag equipment.'},400);
+  let ids:unknown;
+  try{ids=JSON.parse(String(form.get('ids')))}catch{return out({error:'Invalid selection.'},400)}
+  const type=String(form.get('entryType')),text=String(form.get('content')||'').trim(),day=String(form.get('date')||'');
+  if(!Array.isArray(ids)||!ids.length||ids.some(i=>typeof i!=='string')||new Set(ids).size!==ids.length)return out({error:'Select distinct items.'},400);
+  if(!['note','task'].includes(type)||!text||text.length>(type==='task'?300:20000)||!/^\d{4}-\d{2}-\d{2}$/.test(day))return out({error:'Check the entry and date.'},400);
+  const note=type==='note';
+  const result=await env.DB.prepare(`WITH RECURSIVE tree(id) AS (
+   SELECT id FROM entries WHERE id=? AND owner=?
+   UNION SELECT e.id FROM entries e JOIN tree ON e.parent=tree.id WHERE e.owner=?
+  ), targets AS (SELECT id FROM entries WHERE owner=? AND kind='item' AND id IN (SELECT id FROM tree) AND id IN (SELECT value FROM json_each(?)))
+  INSERT INTO entries (id,owner,parent,kind,name,content,date,created,url)
+  SELECT lower(hex(randomblob(16))),?,id,?,?,?,?,?,? FROM targets WHERE (SELECT count(*) FROM targets)=? RETURNING id`)
+   .bind(id,owner,owner,owner,JSON.stringify(ids),owner,type,note?'Tagged project note':text,note?text:'project-reminder',note?day:null,new Date().toISOString(),'attention-group:'+crypto.randomUUID(),ids.length).all();
+  return result.results.length===ids.length?out({ok:true}):out({error:'An item is no longer in this project. Refresh and try again.'},409);
  }
  if(action==='saveInstallPlan'){
   if(!existing||existing.kind!=='folder'||existing.parent)return out({error:'Open a project to edit installation details.'},400);
@@ -217,7 +307,7 @@ export async function pmPost(req:Request,env:PMEnv){
   const ids=action==='metadata'?[id]:JSON.parse(String(form.get('ids')||'[]'));
   if(!Array.isArray(ids)||!ids.length||ids.length>500||ids.some(i=>typeof i!=='string')||new Set(ids).size!==ids.length)return out({error:'Select between 1 and 500 different items.'},400);
   const targets=await Promise.all(ids.map(i=>env.DB.prepare("SELECT * FROM entries WHERE id=? AND owner=? AND kind='item'").bind(i,owner).first()));
-  if(targets.some(i=>!i)||targets.some(i=>i?.parent!==targets[0]?.parent))return out({error:'Select equipment items in the same project folder.'},400);
+  if(targets.some(i=>!i)||(action!=='bulkStatus'&&targets.some(i=>i?.parent!==targets[0]?.parent)))return out({error:'Select equipment items in the same project folder.'},400);
   const statements:any[]=[];
   if(action==='bulkDocument'){
    const section=String(form.get('document_section')||'');if(!['','quote','po','drawings','acknowledgments'].includes(section))return out({error:'Choose Quote, PO, Drawings, Acknowledgments, or Files & folders.'},400);const content=section?'item-document:'+section:null;const drawingStatus=section==='drawings'?String(form.get('drawing_status')||'unsigned'):null;if(drawingStatus&&!['unsigned','revisions_needed','approved'].includes(drawingStatus))return out({error:'Choose a valid drawing status.'},400);
@@ -235,11 +325,21 @@ export async function pmPost(req:Request,env:PMEnv){
    try{await env.DB.batch(statements);}catch(error){if(key)await env.BUCKET.delete(key);throw error;}
    return out({ok:true,count:targets.length});
   }else if(action==='bulkUpdate'){
-   const fields=['stage','quote_number','po_number','shipping_destination','expected_receiving_date','shop_drawings'];
+   const fields=['stage','quote_number','po_number','shipping_destination','expected_receiving_date','shop_drawings','itemnumber','name','manufacturer','model','quantity','install_date'];
    const changes=fields.filter(field=>form.has(field));const content=String(form.get('content')||'').trim(),date=String(form.get('date')||'');
    if(!changes.length&&!content)return out({error:'Change a field or enter a note first.'},400);
    if(content&&(content.length>20000||!date||!validShipping('',date)))return out({error:'Enter a valid note and date.'},400);
    const values=Object.fromEntries(changes.map(field=>[field,String(form.get(field)||'').trim()]));
+   if(form.has('name')&&!values.name||form.has('itemnumber')&&!values.itemnumber)return out({error:'Enter a category and item number.'},400);
+   if(['name','manufacturer','model','itemnumber'].some(field=>(values[field]||'').length>300))return out({error:'Equipment names must be 300 characters or fewer.'},400);
+   if(form.has('quantity')&&(!/^\d+$/.test(values.quantity)||!Number.isSafeInteger(Number(values.quantity))||Number(values.quantity)<1))return out({error:'Enter a positive whole quantity.'},400);
+   if(form.has('install_date')&&!validShipping('',values.install_date))return out({error:'Enter a valid install date.'},400);
+   if(form.has('install_date')){
+    const quotes=await env.DB.prepare("SELECT content FROM entries WHERE owner=? AND kind='project_install'").bind(owner).all<any>();
+    const covered=new Set<string>();
+    for(const quote of quotes.results){try{const data=JSON.parse(quote.content);if(data.plan?.date)for(const id of data.coveredIds||[])covered.add(id);}catch{}}
+    if(ids.some(id=>covered.has(id)))return out({error:'Some selected items use an install quote date. Update that date in Install or remove those items from the selection.'},400);
+   }
    if((values.quote_number||'').length>100||(values.po_number||'').length>100)return out({error:'Numbers must be 100 characters or fewer.'},400);
    if(!validShipping(values.shipping_destination||'',values.expected_receiving_date||''))return out({error:'Choose a valid shipping destination and receiving date.'},400);
    if(form.has('shop_drawings')&&!['yes','no'].includes(values.shop_drawings))return out({error:'Choose Yes or No for shop drawings.'},400);

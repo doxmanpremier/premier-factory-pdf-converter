@@ -6,3 +6,16 @@ test('project summary handles nested items, partial pricing, deadlines and lates
  const summary=api.projectInsights(entries,'p','2026-10-18');assert.equal(summary.items,3);assert.equal(summary.installed,1);assert.equal(summary.missingPricing,1);assert.equal(summary.awaitingDrawings,1);assert.equal(summary.overdueItems,1);assert.equal(summary.overdueTasks,1);assert.equal(summary.totals.profit,10000);assert.equal(summary.nextDelivery,'2026-11-01');assert.equal(summary.lastActivity,'2026-10-17');assert.equal(api.projectInsights(entries,'p','2026-10-18',true).items,2);
 });
 test('specification notes are recognized without modifying stored records',()=>{assert.ok(api.isImportedSpecification({kind:'note',id:'awarded-import-details:item'}));assert.ok(!api.isImportedSpecification({kind:'note',id:'regular'}));});
+
+test('project attention keeps reminders visible and separates upcoming item work',()=>{
+ const task=(id,parent,date='',stage='')=>({id,parent,date,stage,created:id,kind:'task'});
+ const entries=[{id:'folder',kind:'folder',parent:'p'},{id:'i',kind:'item',parent:'folder'},
+ {...task('tagged','i'),content:'project-reminder'},task('asap','p'),task('late','i','2026-12-01'),task('due','i','2026-12-17'),
+ task('later','i','2026-12-18'),task('undated','i'),task('closed','p','','done'),task('outside','another'),
+ {id:'n',kind:'note',parent:'i',created:'1'},{id:'awarded-import-details:i',kind:'note',parent:'i'}];
+ const a=api.projectAttention(entries,'p','2026-12-17');
+ assert.deepEqual(Array.from(a.priority,t=>t.id),['late','due','tagged','asap']);
+ assert.deepEqual(Array.from(a.later,t=>t.id),['later','undated']);
+ assert.deepEqual(Array.from(a.notes,t=>t.id),['n']);
+ assert.equal(a.owners.get('i').kind,'item');
+});

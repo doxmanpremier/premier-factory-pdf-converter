@@ -1,0 +1,73 @@
+.app .jobcal{margin:14px 0;padding:16px;background:white;color:#213047;border:1px solid #d9dfe6;border-radius:12px;min-width:0}
+.jobcal summary{cursor:pointer;font-weight:700;color:#a62131}
+.jobcal .jcbar{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:12px 0}
+.app .jobcal :is(select,input,button){min-width:0;width:auto;max-width:100%;font-size:14px;padding:7px 10px;border:1px solid #d6dee6;background:white;color:#24354b;border-radius:7px;height:auto}
+.jobcal .jcgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.jcgrid b{text-align:center;font-size:12px;padding:6px 0}
+.app .jobcal .jcgrid button{display:block;text-align:left;align-content:start;min-height:85px;padding:5px;overflow:hidden}
+.app .jobcal button:hover,.jobcal .jclist a:hover{background:#f4f6fa}
+.app .jobcal button[aria-current=date]{box-shadow:inset 0 0 0 2px #ba2939}
+.app .jobcal button[aria-pressed=true]{background:#fbe7e8;border-color:#ba2939}
+.jobcal span:is(.Receiving,.Install,.Task){display:block;font:bold 12px/1.4 system-ui;padding:3px;margin:2px 0;border-radius:4px;overflow:hidden;white-space:nowrap}
+.jobcal .Receiving{color:#185995;background:#e3f1ff}
+.jobcal .Install{color:#136049;background:#dcf6ea}
+.jobcal .Task{color:#834800;background:#fff1cf}
+.jobcal em{font-style:normal}
+.jobcal small{display:block;overflow:hidden;text-overflow:ellipsis;font-weight:400}
+.jobcal .jclist{max-height:420px;overflow:auto}
+.jobcal .jclist a{display:grid;grid-template-columns:55px 78px 1fr;gap:8px;align-items:center;font-size:14px;color:inherit;text-decoration:none;overflow-wrap:anywhere;border-top:1px solid #e1e6ea;padding:9px 0}
+@media(max-width:850px){.app .jobcal{padding:7px}.app .jobcal .jcgrid button{padding:2px;min-height:60px;text-align:center}.jobcal .jcgrid :is(em,small){display:none}.jobcal .jclist a{font-size:12px;gap:4px}}
+.jobcal .jcgrid span[draggable=true]{cursor:grab;white-space:normal;overflow-wrap:anywhere}
+.jobcal .jcgrid span[draggable=true]:active{cursor:grabbing}
+.jobcal .jcgrid span>*{pointer-events:none}
+.app .jobcal .jcgrid button.jctarget{background:#e4f4fd;box-shadow:inset 0 0 0 2px #22648c}
+.jobcal .jcrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+.jobcal .jchelp,.jobcal .jcstatus{font-size:13px;color:#475970;margin:8px 0}
+@media(max-width:850px){.jobcal .jcgrid span small{display:block;font-size:10px}}
+.jobcal .jcgrid{position:relative}
+.jobcal .jcday{position:relative;min-width:0}
+.app .jobcal .jcday button{width:100%;height:100%;cursor:pointer}
+
+
+.jobcal .jcpop{position:absolute;top:100%;width:min(310px,345%);box-sizing:border-box;z-index:10;background:white;border:1px solid #cad6e2;border-radius:8px;box-shadow:0 6px 20px #172a4326;max-height:225px;overflow:auto;padding:5px}
+.jobcal .jcpop a{display:block;color:#213047;font:13px/1.5 system-ui;text-decoration:none;padding:8px;overflow-wrap:anywhere;border-bottom:1px solid #edf2f8}
+.jobcal .jcpop strong{padding:2px 4px;border-radius:4px}
+.jobcal .jcpop a:hover{background:#f4f6fa;text-decoration:underline}
+.jobcal .jcpop.moving{opacity:0;pointer-events:none}
+@media(max-width:850px){.jobcal .jcday{position:static}.jobcal .jcpop{top:auto;width:100%}}
+
+.jobcal .jcgrid .jcgroup{display:block;text-align:left;font:12px/1.35 system-ui;padding:4px 5px;white-space:normal;overflow-wrap:anywhere}
+.jobcal .jcgroup strong,.jobcal .jcgroup span{display:block}
+.jobcal .jcgroup span{color:#36475b}
+@media(max-width:850px){.jobcal .jcgrid .jcgroup{font-size:10px;padding:3px 2px}}
+.jobcal .jcgrid .jcgroup{display:flex;align-items:baseline;gap:3px 6px;flex-wrap:wrap}
+.jobcal .jcgroup strong,.jobcal .jcgroup span{display:inline}
+.jobcal .jccoveredlist{grid-column:1/-1;padding-left:16px}
+.jobcal .jclist .jccoveredlist a{display:block;padding:5px 0;font-size:13px}
+.jobcal .jcpop a.jccovered{padding:4px 8px 4px 18px;font-size:12px}
+.jobcal .jcrow:has(>label){grid-template-columns:auto minmax(0,1fr) auto}
+.jobcal .jccoveredlist>div{display:flex;align-items:center;gap:8px}
+.jobcal .jcitem-status {
+ width:auto;
+ max-width:100%;
+ min-width:110px;
+ font-size:12px;
+ font-weight:600;
+ padding:5px 7px;
+ border-radius:5px;
+}
+.jobcal .jcstatus-row,.jobcal .jccoveredlist>div {
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:6px;
+}
+.jobcal .jclist .jcrow:has(>select) {
+ grid-template-columns:minmax(0,1fr) auto auto;
+}
+.jobcal .jcpop .jcstatus-row a {
+ flex:1 1 120px;
+}
+.jobcal .jclist .jcrow {display:flex;flex-wrap:wrap;align-items:center}
+.jobcal .jclist .jcrow > a {flex:1 1 180px}
+.jobcal .jclist .jccoveredlist {flex-basis:100%}
