@@ -4,7 +4,7 @@ const DB={prepare(sql){return {bind(...args){return {first:async()=>database.pre
 const downloadAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/file-download.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:downloadAPI});
 const pricingAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/pricing.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:pricingAPI,Intl});
 const scheduleAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/schedule.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:scheduleAPI});
-const stageAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/stages.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:stageAPI});const API={};const blobs=new Map();const env={DB,BUCKET:{put:async(key,stream)=>blobs.set(key,await new Response(stream).arrayBuffer()),get:async key=>blobs.has(key)?{body:blobs.get(key)}:null,delete:async key=>blobs.delete(key)}};const transfer=JSON.parse(fs.readFileSync('worker/pm-transfer.json'));
+const stageAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/stages.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:stageAPI});const API={};const blobs=new Map();const env={DB,BUCKET:{put:async(key,stream)=>blobs.set(key,await new Response(stream).arrayBuffer()),get:async key=>blobs.has(key)?{body:blobs.get(key)}:null,delete:async key=>blobs.delete(key)}};const transfer=[{id:'fixture-job',kind:'folder',name:'Fixture project',created:'2026-01-01'},...Array.from({length:5},(_,i)=>({id:'fixture-item-'+i,parent:'fixture-job',kind:'item',name:'Fixture equipment '+i,itemnumber:String(i+1),stage:'Quoted',created:'2026-01-01'}))];
 const documentAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/documents.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:documentAPI});
 const planAPI={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/install-plan.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:planAPI});
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('worker/pm-api.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,{exports:API,require:n=>n==='../lib/install-plan'?planAPI:n==='../lib/documents'?documentAPI:n==='../lib/file-download'?downloadAPI:n==='../lib/stages'?stageAPI:n==='../lib/pricing'?pricingAPI:n==='../lib/schedule'?scheduleAPI:transfer,Response,Request,FormData,File,crypto,URL});
@@ -844,4 +844,18 @@ test('calendar moves change only the linked date, retain coverage and reject sta
  assert.equal((await move('project-install:'+job,'quote')).status,200);
  assert.deepEqual(JSON.parse(row('project-install:'+job).content),{cost:20000,sell:23000,coveredIds:[item],plan:{...plan,date}});
  assert.equal((await post({action:'reschedule',id:item,source:'item',before:date,date:'2027-02-31'})).status,400);
+});
+
+test('reading the calendar never advances equipment status for past dates',async()=>{
+ const job='manual-calendar-job',item='manual-calendar-item';
+ assert.equal((await post({id:job,kind:'folder',name:'Manual calendar',job_category:'awarded'})).status,200);
+ assert.equal((await post({id:item,parent:job,kind:'item',name:'Test item',itemnumber:'1',stage:'PO issued'})).status,200);
+ assert.equal((await post({action:'metadata',id:item,expected_receiving_date:'2001-01-01',install_date:'2001-01-02'})).status,200);
+ const stage=()=>database.prepare('SELECT stage FROM entries WHERE id=?').get(item).stage;
+ const events=()=>database.prepare("SELECT count(*) AS n FROM entries WHERE parent=? AND kind='status_event'").get(item).n;
+ const before=events();
+ for(let i=0;i<2;i++)assert.equal((await API.pmGet(new Request('https://combined.test/api/pm/entries'),env)).status,200);
+ assert.equal(stage(),'PO issued');assert.equal(events(),before);
+ assert.equal((await post({action:'bulkStatus',ids:JSON.stringify([item]),stage:'Installed'})).status,200);
+ assert.equal(stage(),'Installed');
 });

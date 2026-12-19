@@ -18,11 +18,20 @@ type Props = {
 
 export default function ProjectInstallation(props: Props) {
  const {parent,items,quotes}=props;
- const [selected,setSelected]=useState<string|null>(null);
+ const [selected,setSelected]=useState<string|null>(()=>{
+  if(typeof window==='undefined')return null;
+  const id=new URL(window.location.href).searchParams.get('package');
+  return id&&quotes.some(q=>q.id===id)?id:null;
+ });
+ function closeEditor(){
+  setSelected(null);
+  const url=new URL(window.location.href);
+  if(url.searchParams.has('package')){url.searchParams.delete('package');window.history.replaceState(window.history.state,'',url);}
+ }
  const [message,setMessage]=useState('');
  if(selected)return <InstallQuoteEditor key={selected} {...props} quoteId={selected}
-  quote={quotes.find(quote=>quote.id===selected)} close={()=>setSelected(null)}
-  onSaved={text=>{setMessage(text);setSelected(null);}}/>;
+  quote={quotes.find(quote=>quote.id===selected)} close={closeEditor}
+  onSaved={text=>{setMessage(text);closeEditor();}}/>;
  const coveredIds=new Set(quotes.flatMap(q=>q.coveredIds));
  const missing=items.filter(i=>!coveredIds.has(i.id)&&!(Number(i.install_cost_cents)>0)).sort((a,b)=>(a.itemnumber||'').localeCompare(b.itemnumber||'',undefined,{numeric:true}));
  const totalCost=quotes.reduce((sum,q)=>sum+q.cost,0);

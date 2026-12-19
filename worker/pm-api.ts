@@ -1,5 +1,3 @@
-import {installationSchedule,projectInstallQuotes} from '../lib/pricing';
-import {projectScope} from '../lib/stages';
 import {readPlan} from '../lib/install-plan';
 
 import {moneyCents,pricingSnapshot,pricingFields,markedUpCents,landedSell,markupNeedsRecalculation,installationCost,discountedPostAward,pricingAfterQuantity} from '../lib/pricing';
@@ -23,39 +21,7 @@ export async function pmGet(req:Request,env:PMEnv){
  const owner='premier-workspace'; if(!owner)return out({error:'Please sign in to open your projects.'},401);
  const rows=await env.DB!.prepare('SELECT * FROM entries WHERE owner = ? ORDER BY created DESC LIMIT 10000').bind(owner).all<any>();
 
- const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
- const part=(name:string)=>today.find(p=>p.type===name)!.value;
- const day=part('year')+'-'+part('month')+'-'+part('day');
- const entries=rows.results;
- const quotes=entries.filter(e=>e.kind==='folder'&&!e.parent).flatMap(job=>projectInstallQuotes(entries,job.id));
- const effective=installationSchedule(quotes);
- const changes:any[]=[];
- for(const item of entries.filter(e=>e.kind==='item')){
-  const scope=projectScope(entries,item.id);
-  const stages=statusesFor(entries,scope);
-  const installed=stages.find(s=>(('content' in s?s.content:undefined)||s.name)==='Installed')?.name;
-  const received=stages.find(s=>(('content' in s?s.content:undefined)||s.name)==='Received at warehouse')?.name;
-  const install=effective(item).date, arrival=item.expected_receiving_date;
-  const next=install&&install<day?installed:arrival&&arrival<day?received:undefined;
-  if(!next||item.stage===installed||item.stage===next)continue;
-  changes.push({item,next});
- }
- for(let i=0;i<changes.length;i+=40){
-  const batch:any[]=[];
-  for(const {item,next} of changes.slice(i,i+40)){
-   const eventId=crypto.randomUUID();
-   batch.push(env.DB.prepare("INSERT INTO entries (id,owner,parent,kind,name,content,created) SELECT ?,owner,id,'status_event','Status changed',?,? FROM entries WHERE id=? AND owner=? AND stage IS ?")
-    .bind(eventId,JSON.stringify({before:item.stage,after:next,automatic:true}),new Date().toISOString(),item.id,owner,item.stage??null));
-   batch.push(env.DB.prepare('UPDATE entries SET stage=? WHERE id=? AND owner=? AND stage IS ?').bind(next,item.id,owner,item.stage??null));
-   item.stage=next;
-  }
-  await env.DB.batch(batch);
- }
- if(changes.length){
-  const fresh=await env.DB.prepare('SELECT * FROM entries WHERE owner=? ORDER BY created DESC LIMIT 10000').bind(owner).all();
-  return out(fresh.results);
- }
- return out(entries);
+ return out(rows.results);
 }
 export async function pmPost(req:Request,env:PMEnv){
  const owner='premier-workspace';if(!owner)return out({error:'Please sign in.'},401);

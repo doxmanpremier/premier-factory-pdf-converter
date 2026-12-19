@@ -71,3 +71,62 @@
 .jobcal .jclist .jcrow {display:flex;flex-wrap:wrap;align-items:center}
 .jobcal .jclist .jcrow > a {flex:1 1 180px}
 .jobcal .jclist .jccoveredlist {flex-basis:100%}
+
+.jobcal .jcprogress{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin:12px 0}
+.jobcal .jcprogress-card{display:flex;flex-direction:column;gap:5px;border:1px solid #d9dfe6;border-radius:8px;padding:10px;font-size:14px}
+.jobcal .jcprogress-card progress{width:100%;height:8px;accent-color:#2b8765}
+.jobcal .jcprogress-card small{color:#526174}
+.jobcal .jcselect{display:flex;align-items:center;gap:5px;padding:4px;font-size:12px}
+.jobcal .jcbulk{padding:8px;background:#f1f6fa;border-radius:8px}
+
+.jobcal .jcmonths{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;align-items:start}
+.jobcal .jcmonth{min-width:0;border:1px solid #d9dfe6;border-radius:9px;padding:8px;background:#fff}
+.jobcal .jcmonth h3{font-size:16px;margin:4px 0 8px;color:#213047}
+.jobcal .jcmonth .jcgrid b{font-size:11px}
+.app .jobcal .jcmonth .jcday>button{min-height:72px}
+.jobcal .jcmonth .jcgroup{font-size:11px;gap:2px;overflow-wrap:anywhere}
+@media(max-width:850px){.jobcal .jcmonths{grid-template-columns:minmax(0,1fr)}.jobcal .jcmonth .jcgroup{font-size:10px}}
+
+.app .jobcal .jcmonth .jcgroup .jcproject-name{font-size:15px;font-weight:750;line-height:1.25;color:#182b43;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:850px){.app .jobcal .jcmonth .jcgroup .jcproject-name{font-size:13px}}
+
+.jobcal .jc-linked-day{box-shadow:inset 0 0 0 2px #75a6df;border-radius:5px;background:#edf5ff}
+.app .jobcal .jcgroup.jc-linked{background:#c9e2ff;color:#123b71;outline:2px solid #3878bd;outline-offset:-2px;cursor:pointer}
+.app .jobcal .jcgroup.jc-conflict{background:#ffe0e0;color:#922222;outline:2px solid #bf4444}
+.jobcal .jclinks{border:1px solid #8bb4e1;background:#f3f8ff;border-radius:8px;padding:10px;margin:10px 0}
+.jobcal .jclinkrows{max-height:260px;overflow:auto}
+.jobcal .jclinkrow{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:6px 0;border-top:1px solid #d2dfef}
+.jobcal .jclinkrow strong{flex:1 1 160px}
+.jobcal .jclinkrow.conflict span{color:#a12626;font-weight:600}
+.jobcal .jc-highlight-button{margin:4px}
+
+/* Brief attention cue for linked calendar dates. */
+@keyframes jc-match-flash{
+ 0%,100%{background-color:#ffe58a;box-shadow:inset 0 0 0 3px #a96700}
+ 25%,75%{background-color:#fff9df;box-shadow:inset 0 0 0 3px #a96700}
+ 50%{background-color:#ffcf32;box-shadow:inset 0 0 0 3px #a96700}
+}
+.app .jobcal .jcmonth .jcgroup.jc-linked:not(.jc-conflict){
+ background:#ffe58a;color:#342300;outline:3px solid #a96700;outline-offset:-3px;
+ animation:jc-match-flash .7s ease-in-out 2;
+}
+.jobcal .jc-linked-day{background:#fff2b8;box-shadow:inset 0 0 0 3px #b77900}
+.app .jobcal .jcmonth .jcgroup.jc-linked.jc-conflict{
+ animation:jc-match-flash .7s ease-in-out 2;
+ background:#ffe0e0;color:#922222;outline:3px solid #bf4444;outline-offset:-3px;
+}
+@media(prefers-reduced-motion:reduce){
+ .app .jobcal .jcmonth .jcgroup.jc-linked{animation:none!important}
+}
+
+/* Keep months readable within the calendar's available width. */
+.jobcal{container-type:inline-size}
+.jobcal .jcmonths{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.jobcal .jcmonth .jcgroup{display:flex;flex-direction:column;align-items:flex-start;gap:3px;white-space:normal}
+@container (max-width:1050px){
+ .jobcal .jcmonths{grid-template-columns:minmax(0,1fr)}
+}
+
+.jobcal .jcnavlinks{display:inline-flex;flex-wrap:wrap;gap:5px;align-items:center;padding:4px}
+.jobcal .jcnavlinks a,.jobcal .jcpop .jcnavlinks a,.jobcal .jclist .jcnavlinks a{display:inline-block;flex:none;padding:4px 7px;font:600 12px/1.4 system-ui;color:#185995;background:#edf5ff;border:1px solid #c8dcef;border-radius:5px;text-decoration:none}
+.jobcal .jcnavlinks a:hover{text-decoration:underline}
